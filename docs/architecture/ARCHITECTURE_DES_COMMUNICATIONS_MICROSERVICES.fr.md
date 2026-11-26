@@ -121,7 +121,7 @@ Les contrats gRPC sont des packages NuGet Protobuf versionnés et possédés par
 
 | Appelant → appelé | Opération | Déclencheur / requête | Résultat et règle |
 |---|---|---|---|
-| Player → Dungeon | `CreateDungeonRun` | Démarrage ; `CommandId`, `GameSessionId`, groupe, héros | `DungeonId` + snapshot. Même commande = run existant, jamais second run. |
+| Player → Dungeon | `CreateDungeonRun` | Démarrage ; `CommandId`, `GameSessionId`, groupe, héros | `DungeonId` + snapshot. Même commande = run existant, jamais second run. Groupe de 1 (solo) à 4 héros, verrouillé ; Dungeon revérifie le créateur (demandeur vs créateur) et qu'aucun héros n'est déjà dans un run actif. |
 | Player → Dungeon | `AbandonDungeonRun` | Abandon créateur ; commande, session, donjon | Confirmation `Abandoned`, répétition = même état final. |
 | Dungeon → Combat | `CreateCombat` | Salle combat ; commande, run, salle/rencontre, participants | `CombatId` + snapshot. Une cause de salle ne crée pas deux combats. |
 | Combat → Player | `GetCombatantSnapshot` | Initialisation ; héros/participants | Snapshot héros immuable ; échec interdit l'initialisation sûre. |

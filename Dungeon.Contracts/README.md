@@ -28,22 +28,38 @@ The original `.proto` sources are included in this package under `proto/`.
 ### `DungeonRunService/CreateDungeonRun`
 
 Player calls it when the creator of a game session starts it. Dungeon generates
-the dungeon and starts the run; the response carries the `run_id` and the `seed`
-to keep on the game session.
+the dungeon and starts the run; the response carries the `run_id` (the
+`DungeonId`) and the `seed` to keep on the game session, and the initial
+`snapshot` of the run.
 
 - `command_id`: the idempotency key of the Player command (UUID). It becomes the
   id of the run when the call creates one.
 - `game_session_id`: the Player game session (UUID).
-- `participants`: the heroes entering the dungeon, at least one, each once.
+- `participants`: the party, 1 hero (solo) to 4 heroes (multiplayer), each once.
+  It is locked for the whole run: no hero joins or leaves an active run, and a
+  hero takes part in one active run at a time.
 - `seed`: empty for a new dungeon, or a seed of a previous run to replay it.
+- `requested_by_player_id`: the player who asked to start the run (UUID).
+- `creator_player_id`: the creator of the game session (UUID). Player checks that
+  the creator starts the session; Dungeon refuses it again when the two differ.
+
+The response `snapshot` holds the `run_id`, the `game_session_id`, the `status`
+(`active`), the `current_floor`, the `turn` (0), the locked `hero_ids`, the
+`started_at` instant (ISO 8601, UTC) and the `current_room_id` when the party
+stands in a room.
 
 The call is idempotent per game session: a retry, with the same `command_id` or
-another one, returns the run already started for the session. It is therefore
-safe to retry after a deadline.
+another one, returns the run already started for the session, with its original
+party. It is therefore safe to retry after a deadline.
+
+Send `x-correlation-id`, and `x-causation-id` when the call reacts to a message:
+both are echoed in the response trailers and carried by every Dungeon log.
 
 | Status | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | A malformed id, no participant, a hero listed twice, an invalid seed. |
+| `INVALID_ARGUMENT` | A malformed id, no participant or more than 4, a hero listed twice, an invalid seed. |
+| `PERMISSION_DENIED` | `requested_by_player_id` is not `creator_player_id`: only the creator starts the run. |
+| `FAILED_PRECONDITION` | A hero of the party is already in an active run; the detail lists them. |
 | `ALREADY_EXISTS` | `command_id` already started the run of another game session. |
 | `UNAVAILABLE`, `DEADLINE_EXCEEDED` | Transient: retry with the same `command_id`. |
 
@@ -55,6 +71,8 @@ CreateDungeonRunResponse run = await client.CreateDungeonRunAsync(
         CommandId = commandId.ToString(),
         GameSessionId = sessionId.ToString(),
         Participants = { new DungeonRunParticipant { HeroId = heroId.ToString() } },
+        RequestedByPlayerId = playerId.ToString(),
+        CreatorPlayerId = session.CreatorPlayerId.ToString(),
     },
     deadline: DateTime.UtcNow.AddSeconds(2),
     cancellationToken: cancellationToken
