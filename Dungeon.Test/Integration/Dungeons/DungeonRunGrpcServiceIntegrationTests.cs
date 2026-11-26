@@ -126,13 +126,107 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
     private DungeonRunService.DungeonRunServiceClient Client =>
         client ?? throw new InvalidOperationException("Fixture not initialized.");
 
-    private static CreateDungeonRunRequest Request(Guid commandId, Guid sessionId) =>
-        new()
+    [Fact]
+    public async Task CreateDungeonRun_MultiplayerParty_StoresTheRosterAndReturnsTheSnapshot()
+    {
+        // Arrange (AC-1.1)
+        Guid[] party = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        CreateDungeonRunRequest request = Request(Guid.NewGuid(), Guid.NewGuid(), party);
+
+        // Act
+        CreateDungeonRunResponse response = await Client.CreateDungeonRunAsync(
+            request,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        var run = await factory!
+            .CreateClient()
+            .GetFromJsonAsync<GetDungeonRunByIdResult>(
+                $"/api/v1/dungeon-runs/{response.RunId}",
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        response.Snapshot.RunId.Should().Be(response.RunId);
+        response.Snapshot.GameSessionId.Should().Be(request.GameSessionId);
+        response.Snapshot.Status.Should().Be("active");
+        response.Snapshot.HeroIds.Should().Equal(party.Select(hero => hero.ToString()));
+        run!.HeroIds.Should().Equal(party);
+    }
+
+    [Fact]
+    public async Task CreateDungeonRun_HeroAlreadyInAnActiveRun_IsAFailedPrecondition()
+    {
+        // Arrange (AC-1.5)
+        Guid sharedHero = Guid.NewGuid();
+        await Client.CreateDungeonRunAsync(
+            Request(Guid.NewGuid(), Guid.NewGuid(), [sharedHero, Guid.NewGuid()]),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        // Act
+        Func<Task> act = async () =>
+            await Client.CreateDungeonRunAsync(
+                Request(Guid.NewGuid(), Guid.NewGuid(), [Guid.NewGuid(), sharedHero]),
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        RpcException exception = (await act.Should().ThrowAsync<RpcException>()).Which;
+        exception.StatusCode.Should().Be(StatusCode.FailedPrecondition);
+        exception.Status.Detail.Should().Contain(sharedHero.ToString());
+    }
+
+    [Fact]
+    public async Task CreateDungeonRun_RequestNotFromTheCreator_IsPermissionDeniedWithoutARun()
+    {
+        // Arrange (AC-1.6)
+        Guid sessionId = Guid.NewGuid();
+        CreateDungeonRunRequest request = Request(Guid.NewGuid(), sessionId);
+        request.RequestedByPlayerId = Guid.NewGuid().ToString();
+
+        // Act
+        Func<Task> act = async () =>
+            await Client.CreateDungeonRunAsync(
+                request,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        (await act.Should().ThrowAsync<RpcException>())
+            .Which.StatusCode.Should()
+            .Be(StatusCode.PermissionDenied);
+        HttpResponseMessage rest = await factory!
+            .CreateClient()
+            .GetAsync(
+                $"/api/v1/dungeon-runs/{request.CommandId}",
+                TestContext.Current.CancellationToken
+            );
+        rest.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    private static CreateDungeonRunRequest Request(
+        Guid commandId,
+        Guid sessionId,
+        IEnumerable<Guid>? heroIds = null
+    )
+    {
+        string creator = Guid.NewGuid().ToString();
+        CreateDungeonRunRequest request = new()
         {
             CommandId = commandId.ToString(),
             GameSessionId = sessionId.ToString(),
-            Participants = { new DungeonRunParticipant { HeroId = Guid.NewGuid().ToString() } },
+            RequestedByPlayerId = creator,
+            CreatorPlayerId = creator,
         };
+        request.Participants.AddRange(
+            (heroIds ?? [Guid.NewGuid()]).Select(hero => new DungeonRunParticipant
+            {
+                HeroId = hero.ToString(),
+            })
+        );
+
+        return request;
+    }
 
     public async ValueTask DisposeAsync()
     {
