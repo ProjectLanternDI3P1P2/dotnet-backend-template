@@ -23,5 +23,11 @@ public interface IDungeonRunRepository
         CancellationToken cancellationToken
     );
 
+    /// <summary>Those of <paramref name="heroIds"/> already in the party of an active run.</summary>
+    Task<IReadOnlyList<Guid>> FindHeroesInActiveRunAsync(
+        IReadOnlyCollection<Guid> heroIds,
+        CancellationToken cancellationToken
+    );
+
     Task AddAsync(DungeonRun dungeonRun, CancellationToken cancellationToken);
 }

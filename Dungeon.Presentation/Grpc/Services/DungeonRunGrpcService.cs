@@ -1,9 +1,12 @@
+using System.Globalization;
 using Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunByGameSessionId;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Contracts.V1;
+using Dungeon.Domain.Entities;
 using Grpc.Core;
 using MediatR;
+using Serilog.Context;
 using ILogger = Serilog.ILogger;
 
 namespace Dungeon.Presentation.Grpc.Services;
@@ -23,7 +26,13 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
         Guid commandId = ParseUuid(request.CommandId, "command_id");
         Guid gameSessionId = ParseUuid(request.GameSessionId, "game_session_id");
         List<Guid> heroIds = ParseParticipants(request.Participants);
+        Guid requestedBy = ParseUuid(request.RequestedByPlayerId, "requested_by_player_id");
+        Guid creator = ParseUuid(request.CreatorPlayerId, "creator_player_id");
         string? seed = string.IsNullOrWhiteSpace(request.Seed) ? null : request.Seed;
+
+        // Every log of the call carries the ids of the command and its game session.
+        using IDisposable commandScope = LogContext.PushProperty("CommandId", commandId);
+        using IDisposable sessionScope = LogContext.PushProperty("GameSessionId", gameSessionId);
 
         logger.Information(
             "gRPC request {CommandId} to start the run of game session {GameSessionId} with {HeroCount} heroes.",
@@ -34,7 +43,14 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
 
         // The command id doubles as the id of a new run: a retry is idempotent.
         await mediator.Send(
-            new CreateDungeonRunCommand(commandId, gameSessionId, seed, heroIds),
+            new CreateDungeonRunCommand(
+                commandId,
+                gameSessionId,
+                seed,
+                heroIds,
+                requestedBy,
+                creator
+            ),
             context.CancellationToken
         );
         // Read back by game session: a session started earlier keeps its first run.
@@ -43,14 +59,40 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
             context.CancellationToken
         );
 
+        using IDisposable dungeonScope = LogContext.PushProperty("DungeonId", run.Id);
         logger.Information(
-            "Game session {GameSessionId} explores dungeon run {RunId} with seed {Seed}.",
+            "Game session {GameSessionId} explores dungeon run {DungeonId} with seed {Seed}.",
             gameSessionId,
             run.Id,
             run.Seed
         );
 
-        return new CreateDungeonRunResponse { RunId = run.Id.ToString(), Seed = run.Seed };
+        return new CreateDungeonRunResponse
+        {
+            RunId = run.Id.ToString(),
+            Seed = run.Seed,
+            Snapshot = ToSnapshot(run),
+        };
+    }
+
+    private static DungeonRunSnapshot ToSnapshot(GetDungeonRunByIdResult run)
+    {
+        DungeonRunSnapshot snapshot = new()
+        {
+            RunId = run.Id.ToString(),
+            GameSessionId = run.GameSessionId.ToString(),
+            Status = run.Status,
+            CurrentFloor = run.CurrentFloor,
+            Turn = run.Turn,
+            StartedAt = run.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+        };
+        snapshot.HeroIds.AddRange(run.HeroIds.Select(heroId => heroId.ToString()));
+        if (run.CurrentRoomId is { } roomId)
+        {
+            snapshot.CurrentRoomId = roomId;
+        }
+
+        return snapshot;
     }
 
     private static Guid ParseUuid(string value, string field)
@@ -69,9 +111,11 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
             .Select(participant => ParseUuid(participant.HeroId, "participants.hero_id"))
             .ToList();
 
-        if (heroIds.Count == 0)
+        if (heroIds.Count is 0 or > DungeonRun.MaximumPartySize)
         {
-            throw InvalidArgument("participants must hold at least one hero.");
+            throw InvalidArgument(
+                $"participants must hold 1 hero (solo) to {DungeonRun.MaximumPartySize} heroes (multiplayer), not {heroIds.Count}."
+            );
         }
 
         if (heroIds.Distinct().Count() != heroIds.Count)

@@ -49,6 +49,11 @@ public sealed class GrpcExceptionInterceptor(ILogger logger, IHostEnvironment en
             logger.Warning(exception, "gRPC resource already exists.");
             throw new RpcException(new Status(StatusCode.AlreadyExists, exception.Message));
         }
+        catch (NotSessionCreatorException exception)
+        {
+            logger.Warning(exception, "gRPC caller is not allowed to start the run.");
+            throw new RpcException(new Status(StatusCode.PermissionDenied, exception.Message));
+        }
         catch (DomainException exception)
         {
             logger.Warning(exception, "Business rule refused the gRPC operation.");

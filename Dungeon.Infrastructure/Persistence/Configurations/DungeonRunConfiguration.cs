@@ -133,6 +133,15 @@ public class DungeonRunConfiguration : IEntityTypeConfiguration<DungeonRun>
             .IsRequired()
             .HasDefaultValueSql("'{}'");
 
+        // The locked party, as a uuid[]: a GIN index answers "is this hero in an active run?".
+        builder.Ignore(run => run.HeroIds);
+        builder
+            .Property<List<Guid>>("_heroIds")
+            .HasColumnName("HeroIds")
+            .IsRequired()
+            .HasDefaultValueSql("'{}'");
+        builder.HasIndex("_heroIds").HasMethod("gin");
+
         builder.Ignore(run => run.VisitedTiles);
         builder
             .Property<byte[]>("_visitedTiles")

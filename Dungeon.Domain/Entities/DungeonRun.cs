@@ -13,10 +13,14 @@ namespace Dungeon.Domain.Entities;
 /// </summary>
 public sealed class DungeonRun
 {
+    /// <summary>A solo run has one hero; a multiplayer party has at most four.</summary>
+    public const int MaximumPartySize = 4;
+
     private readonly List<RunMob> _mobs = [];
     private readonly List<RunParticipant> _participants = [];
     private readonly List<RunEncounter> _encounters = [];
     private List<int> _discoveredRoomIds = [];
+    private List<Guid> _heroIds = [];
     private byte[] _visitedTiles = [];
 
     // Required by EF Core.
@@ -25,6 +29,14 @@ public sealed class DungeonRun
     public Guid Id { get; private set; }
 
     public Guid GameSessionId { get; private set; }
+
+    /// <summary>
+    /// The heroes of the party, owned by Player: one for a solo run, up to
+    /// <see cref="MaximumPartySize"/> in multiplayer. Locked once the run starts: no hero
+    /// joins or leaves an active run (ADR-GLOB-011). Empty for a run started without a
+    /// roster, such as the REST sandbox.
+    /// </summary>
+    public IReadOnlyList<Guid> HeroIds => _heroIds;
 
     public Seed Seed { get; private set; }
 
@@ -120,6 +132,7 @@ public sealed class DungeonRun
             HeroY = entrance.Y,
             Turn = 0,
             StartedAt = startedAt,
+            _heroIds = heroIds is null ? [] : [.. heroIds],
         };
         run.ArriveOn(dungeon.Floors[0]);
         foreach (Guid heroId in (heroIds ?? []).Distinct())

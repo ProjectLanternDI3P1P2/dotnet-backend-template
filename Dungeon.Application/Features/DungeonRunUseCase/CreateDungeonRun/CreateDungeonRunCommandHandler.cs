@@ -21,6 +21,17 @@ public sealed class CreateDungeonRunCommandHandler(
 
     public async Task Handle(CreateDungeonRunCommand request, CancellationToken cancellationToken)
     {
+        // Only the creator of the game session starts it. Player checks it first; Dungeon
+        // refuses it again so that no other caller can start a run on someone's behalf.
+        if (
+            request.RequestedByPlayerId is { } requestedBy
+            && request.CreatorPlayerId is { } creator
+            && requestedBy != creator
+        )
+        {
+            throw new NotSessionCreatorException(request.GameSessionId, requestedBy);
+        }
+
         DungeonRun? existing = await dungeonRunRepository.GetByIdAsync(
             request.RunId,
             cancellationToken
@@ -50,6 +61,20 @@ public sealed class CreateDungeonRunCommandHandler(
             return;
         }
 
+        // Checked after the replays above: a retry must not trip over its own heroes.
+        IReadOnlyList<Guid> heroIds = request.HeroIds ?? [];
+        if (heroIds.Count > 0)
+        {
+            IReadOnlyList<Guid> busyHeroes = await dungeonRunRepository.FindHeroesInActiveRunAsync(
+                [.. heroIds],
+                cancellationToken
+            );
+            if (busyHeroes.Count > 0)
+            {
+                throw new HeroAlreadyInActiveRunException(busyHeroes);
+            }
+        }
+
         (Seed seed, DungeonSettings settings, int generatorVersion) = request.Seed is null
             ? (
                 await DrawUnusedSeedAsync(cancellationToken),
@@ -62,13 +87,7 @@ public sealed class CreateDungeonRunCommandHandler(
         GeneratedDungeon dungeon = dungeonProvider.Get(seed, settings, generatorVersion);
 
         await dungeonRunRepository.AddAsync(
-            DungeonRun.Start(
-                request.RunId,
-                request.GameSessionId,
-                dungeon,
-                clock.UtcNow,
-                request.HeroIds
-            ),
+            DungeonRun.Start(request.RunId, request.GameSessionId, dungeon, clock.UtcNow, heroIds),
             cancellationToken
         );
     }

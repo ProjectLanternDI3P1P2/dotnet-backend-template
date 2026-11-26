@@ -80,6 +80,13 @@ namespace Dungeon.Infrastructure.Migrations
                         .HasColumnName("DiscoveredRoomIds")
                         .HasDefaultValueSql("'{}'");
 
+                    b.PrimitiveCollection<List<Guid>>("_heroIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("HeroIds")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<byte[]>("_visitedTiles")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -92,6 +99,10 @@ namespace Dungeon.Infrastructure.Migrations
                     b.HasIndex("GameSessionId");
 
                     b.HasIndex("Seed");
+
+                    b.HasIndex("_heroIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("_heroIds"), "gin");
 
                     b.ToTable("DungeonRuns", (string)null);
                 });

@@ -10,6 +10,9 @@ public sealed class GetDungeonRunByIdResult
     public Guid Id { get; init; }
     public Guid GameSessionId { get; init; }
     public string Seed { get; init; } = string.Empty;
+
+    /// <summary>The locked party of the run; empty for a run started without a roster.</summary>
+    public IReadOnlyList<Guid> HeroIds { get; init; } = [];
     public int GeneratorVersion { get; init; }
     public string Status { get; init; } = string.Empty;
     public int FloorCount { get; init; }
@@ -74,6 +77,7 @@ public sealed class GetDungeonRunByIdResult
             Id = run.Id,
             GameSessionId = run.GameSessionId,
             Seed = run.Seed.ToString(),
+            HeroIds = [.. run.HeroIds],
             GeneratorVersion = run.GeneratorVersion,
             Status = DungeonContract.Name(run.Status),
             FloorCount = run.FloorCount,
