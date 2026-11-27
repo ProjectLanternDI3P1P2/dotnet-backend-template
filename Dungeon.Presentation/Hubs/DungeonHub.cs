@@ -1,4 +1,5 @@
 using Dungeon.Application.Abstractions;
+using Dungeon.Application.Features.DungeonRunUseCase.AuthorizeDungeonRunAccess;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Application.Features.DungeonRunUseCase.MoveHero;
 using Dungeon.Application.Features.DungeonRunUseCase.SpawnMob;
@@ -8,6 +9,8 @@ using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Serilog.Context;
 using ILogger = Serilog.ILogger;
 
 namespace Dungeon.Presentation.Hubs;
@@ -18,21 +21,26 @@ namespace Dungeon.Presentation.Hubs;
 /// every accepted change sends the full snapshot to the group <c>dungeon:{DungeonId}</c>.
 /// </summary>
 /// <remarks>
-/// Not yet authorized per participant: any connection may join a run it knows the id of.
-/// Restricting the group to the roster of the game session comes with multiplayer.
+/// Only the locked party of a run joins its group (ADR-GLOB-011): the player the Gateway
+/// identifies (<c>X-User-Id</c>) must be in the roster, a valid token alone is not enough. A
+/// connection sends commands only to a run it has joined, so the client never picks a group.
 /// </remarks>
 public sealed class DungeonHub(
     IMediator mediator,
     HubCommandCache commandCache,
     IEncounterCombatStarter encounterStarter,
     IHostEnvironment environment,
+    IOptions<DungeonHubOptions> options,
     ILogger logger
 ) : Hub<IDungeonClient>
 {
     public const string Route = "/hubs/dungeons";
 
     /// <summary>Set by the API Gateway from the Keycloak token (ADR-GLOB-004).</summary>
-    private const string UserIdHeader = "X-User-Id";
+    public const string UserIdHeader = "X-User-Id";
+
+    /// <summary>The runs this connection joined, in <see cref="HubCallerContext.Items"/>.</summary>
+    private const string JoinedRunsKey = "dungeon-hub:joined-runs";
 
     public static string GroupName(Guid dungeonId) => $"dungeon:{dungeonId}";
 
@@ -48,9 +56,13 @@ public sealed class DungeonHub(
 
     public async Task<DungeonCommandResult> JoinDungeon(JoinDungeonRequest request)
     {
+        Guid? playerId = GetPlayerId();
+        using IDisposable dungeonScope = LogContext.PushProperty("DungeonId", request.DungeonId);
+        using IDisposable playerScope = LogContext.PushProperty("PlayerId", playerId);
         logger.Information(
-            "Connection {ConnectionId} joins dungeon run {DungeonId}.",
+            "Connection {ConnectionId} of player {PlayerId} joins dungeon run {DungeonId}.",
             Context.ConnectionId,
+            playerId,
             request.DungeonId
         );
 
@@ -58,16 +70,27 @@ public sealed class DungeonHub(
             commandId: null,
             async () =>
             {
+                // Before any state is read: a refused player learns nothing about the run.
+                await mediator.Send(
+                    new AuthorizeDungeonRunAccessQuery(
+                        request.DungeonId,
+                        playerId,
+                        options.Value.AllowRunsWithoutRoster
+                    ),
+                    Context.ConnectionAborted
+                );
                 // A fight left pending or failed (Combat was down) is asked again on reconnect.
                 GetDungeonRunByIdResult snapshot = await ReadSnapshotStartingPendingFightAsync(
                     request.DungeonId
                 );
                 // Only once the run is known, so that a refused join leaves no group behind.
+                // The group name is built here from the run, never sent by the client.
                 await Groups.AddToGroupAsync(
                     Context.ConnectionId,
                     GroupName(request.DungeonId),
                     Context.ConnectionAborted
                 );
+                JoinedRuns.Add(request.DungeonId);
                 return DungeonCommandResult.Accept(null, snapshot);
             }
         );
@@ -150,6 +173,27 @@ public sealed class DungeonHub(
                 null,
                 DungeonCommandErrorCodes.Validation,
                 "CommandId is required."
+            );
+        }
+
+        using IDisposable commandScope = LogContext.PushProperty("CommandId", commandId);
+        using IDisposable dungeonScope = LogContext.PushProperty("DungeonId", dungeonId);
+        using IDisposable playerScope = LogContext.PushProperty("PlayerId", GetPlayerId());
+
+        // Joining authorized the connection for this run only: a command naming another run,
+        // even one the player belongs to, is refused before it reaches the run.
+        if (!JoinedRuns.Contains(dungeonId))
+        {
+            logger.Warning(
+                "Hub command {CommandId} refused: connection {ConnectionId} has not joined dungeon run {DungeonId}.",
+                commandId,
+                Context.ConnectionId,
+                dungeonId
+            );
+            return DungeonCommandResult.Refuse(
+                commandId,
+                DungeonCommandErrorCodes.Forbidden,
+                $"Join dungeon run '{dungeonId}' before sending it commands."
             );
         }
 
@@ -238,6 +282,15 @@ public sealed class DungeonHub(
                 exception.Message
             );
         }
+        catch (NotRunParticipantException exception)
+        {
+            logger.Warning(exception, "Hub caller is not in the party of the run.");
+            return DungeonCommandResult.Refuse(
+                commandId,
+                DungeonCommandErrorCodes.Forbidden,
+                exception.Message
+            );
+        }
         catch (DomainException exception)
         {
             logger.Warning(exception, "Business rule refused hub command {CommandId}.", commandId);
@@ -271,5 +324,26 @@ public sealed class DungeonHub(
     {
         string? userId = Context.GetHttpContext()?.Request.Headers[UserIdHeader];
         return string.IsNullOrWhiteSpace(userId) ? null : userId;
+    }
+
+    /// <summary>The player of the connection; null without a valid <c>X-User-Id</c>.</summary>
+    private Guid? GetPlayerId() => Guid.TryParse(GetUserId(), out Guid id) ? id : null;
+
+    private HashSet<Guid> JoinedRuns
+    {
+        get
+        {
+            if (
+                Context.Items.TryGetValue(JoinedRunsKey, out object? value)
+                && value is HashSet<Guid> runs
+            )
+            {
+                return runs;
+            }
+
+            HashSet<Guid> joined = [];
+            Context.Items[JoinedRunsKey] = joined;
+            return joined;
+        }
     }
 }

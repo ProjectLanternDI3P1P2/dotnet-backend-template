@@ -85,6 +85,9 @@ public static class BuilderExtension
         builder.Services.AddSignalR();
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<HubCommandCache>();
+        builder.Services.Configure<DungeonHubOptions>(
+            builder.Configuration.GetSection(DungeonHubOptions.SectionName)
+        );
 
         ConfigureLogger(builder);
 
