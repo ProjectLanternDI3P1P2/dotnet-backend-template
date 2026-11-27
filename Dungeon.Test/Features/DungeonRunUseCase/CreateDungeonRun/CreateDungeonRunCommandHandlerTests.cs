@@ -217,6 +217,7 @@ public class CreateDungeonRunCommandHandlerTests
         // Assert
         _storedRun!.Id.Should().Be(command.RunId);
         _storedRun.HeroIds.Should().Equal(party);
+        _storedRun.Participants.Select(participant => participant.HeroId).Should().Equal(party);
         _dungeonRunRepositoryMock.Verify(
             repository =>
                 repository.AddAsync(It.IsAny<DungeonRun>(), It.IsAny<CancellationToken>()),
@@ -234,7 +235,7 @@ public class CreateDungeonRunCommandHandlerTests
             Guid.NewGuid(),
             DungeonTestData.Generate(DungeonTestData.ReferenceSeed),
             Now,
-            party
+            party.Select(heroId => new PartyMember(Guid.NewGuid(), heroId))
         );
         _dungeonRunRepositoryMock
             .Setup(repository =>
@@ -314,6 +315,39 @@ public class CreateDungeonRunCommandHandlerTests
         );
     }
 
+    [Fact]
+    public async Task Handle_SandboxHeroes_FightWithoutBeingLockedInTheRun()
+    {
+        // Arrange: the development launcher names heroes but no player.
+        _seedGeneratorMock
+            .Setup(generator => generator.NewSeed())
+            .Returns(DungeonTestData.ReferenceSeed);
+        Guid heroId = Guid.NewGuid();
+
+        // Act
+        await _handler.Handle(
+            new CreateDungeonRunCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                SandboxHeroIds: [heroId]
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert
+        _storedRun!.Participants.Select(participant => participant.HeroId).Should().Equal(heroId);
+        _storedRun.HasRoster.Should().BeFalse();
+        _dungeonRunRepositoryMock.Verify(
+            repository =>
+                repository.FindHeroesInActiveRunAsync(
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
+                    It.IsAny<CancellationToken>()
+                ),
+            Times.Never
+        );
+    }
+
     private static CreateDungeonRunCommand PartyCommand(
         IReadOnlyList<Guid> heroIds,
         Guid? runId = null,
@@ -325,7 +359,7 @@ public class CreateDungeonRunCommandHandlerTests
             runId ?? Guid.NewGuid(),
             gameSessionId ?? Guid.NewGuid(),
             null,
-            heroIds,
+            [.. heroIds.Select(heroId => new PartyMember(Guid.NewGuid(), heroId))],
             creator,
             creator
         );

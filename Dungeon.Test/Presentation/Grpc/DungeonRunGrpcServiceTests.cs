@@ -2,6 +2,7 @@ using Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunByGameSessionId;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Contracts.V1;
+using Dungeon.Domain.ValueObjects;
 using Dungeon.Presentation.Grpc.Services;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
@@ -66,7 +67,9 @@ public class DungeonRunGrpcServiceTests
                     command.RunId == CommandId
                     && command.GameSessionId == SessionId
                     && command.Seed == null
-                    && command.HeroIds!.SequenceEqual(new[] { HeroId })
+                    && command.Participants!.SequenceEqual(
+                        new[] { new PartyMember(CreatorId, HeroId) }
+                    )
                     && command.RequestedByPlayerId == CreatorId
                     && command.CreatorPlayerId == CreatorId
                 ),
@@ -145,7 +148,7 @@ public class DungeonRunGrpcServiceTests
         // Assert
         _mediatorMock.Verify(mediator =>
             mediator.Send(
-                It.Is<CreateDungeonRunCommand>(command => command.HeroIds!.Count == partySize),
+                It.Is<CreateDungeonRunCommand>(command => command.Participants!.Count == partySize),
                 It.IsAny<CancellationToken>()
             )
         );
@@ -167,7 +170,11 @@ public class DungeonRunGrpcServiceTests
         for (int index = 0; index < count; index++)
         {
             request.Participants.Add(
-                new DungeonRunParticipant { HeroId = Guid.NewGuid().ToString() }
+                new DungeonRunParticipant
+                {
+                    HeroId = Guid.NewGuid().ToString(),
+                    PlayerId = Guid.NewGuid().ToString(),
+                }
             );
         }
     }
@@ -179,6 +186,7 @@ public class DungeonRunGrpcServiceTests
             { "command_id", Guid.Empty.ToString() },
             { "game_session_id", "" },
             { "hero_id", "42" },
+            { "player_id", "" },
             { "requested_by_player_id", "" },
             { "creator_player_id", "not-a-uuid" },
         };
@@ -202,6 +210,9 @@ public class DungeonRunGrpcServiceTests
                 break;
             case "creator_player_id":
                 request.CreatorPlayerId = value;
+                break;
+            case "player_id":
+                request.Participants[0].PlayerId = value;
                 break;
             default:
                 request.Participants[0].HeroId = value;
@@ -228,7 +239,13 @@ public class DungeonRunGrpcServiceTests
     {
         // Arrange
         CreateDungeonRunRequest request = Request();
-        request.Participants.Add(new DungeonRunParticipant { HeroId = HeroId.ToString() });
+        request.Participants.Add(
+            new DungeonRunParticipant
+            {
+                HeroId = HeroId.ToString(),
+                PlayerId = Guid.NewGuid().ToString(),
+            }
+        );
 
         // Act & Assert
         await ShouldBeAnInvalidArgumentAsync(request);
@@ -259,7 +276,14 @@ public class DungeonRunGrpcServiceTests
         {
             CommandId = CommandId.ToString(),
             GameSessionId = SessionId.ToString(),
-            Participants = { new DungeonRunParticipant { HeroId = HeroId.ToString() } },
+            Participants =
+            {
+                new DungeonRunParticipant
+                {
+                    HeroId = HeroId.ToString(),
+                    PlayerId = CreatorId.ToString(),
+                },
+            },
             RequestedByPlayerId = CreatorId.ToString(),
             CreatorPlayerId = CreatorId.ToString(),
         };

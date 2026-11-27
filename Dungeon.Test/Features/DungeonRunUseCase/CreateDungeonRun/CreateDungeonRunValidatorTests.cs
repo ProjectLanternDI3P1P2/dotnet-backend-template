@@ -1,4 +1,5 @@
 using Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
+using Dungeon.Domain.ValueObjects;
 using FluentAssertions;
 using FluentValidation.Results;
 
@@ -76,9 +77,31 @@ public class CreateDungeonRunValidatorTests
         result.IsValid.Should().BeTrue();
     }
 
+    [Fact]
+    public void Validate_ParticipantWithoutItsPlayer_IsRejected()
+    {
+        // Act: the hub could not tell who plays this hero.
+        ValidationResult result = _validator.Validate(
+            Command(Heroes(1)) with
+            {
+                Participants = [new PartyMember(Guid.Empty, Guid.NewGuid())],
+            }
+        );
+
+        // Assert
+        result.IsValid.Should().BeFalse();
+    }
+
     private static List<Guid> Heroes(int count) =>
         [.. Enumerable.Range(0, count).Select(_ => Guid.NewGuid())];
 
     private static CreateDungeonRunCommand Command(IReadOnlyList<Guid> heroIds) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), null, heroIds, Creator, Creator);
+        new(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            [.. heroIds.Select(heroId => new PartyMember(Guid.NewGuid(), heroId))],
+            Creator,
+            Creator
+        );
 }

@@ -75,6 +75,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         GetDungeonRunByIdResult run = await CreateRunAsync();
         (string direction, int dx, int dy) = await FindFloorStepAsync(run);
         Guid commandId = Guid.NewGuid();
+        await JoinAsync(run.Id);
 
         // Act
         await MoveAsync(commandId, run.Id, direction);
@@ -95,6 +96,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         GetDungeonRunByIdResult run = await CreateRunAsync();
         (string direction, int dx, int dy) = await FindFloorStepAsync(run);
         int width = (await GetMapAsync(run)).Width;
+        await JoinAsync(run.Id);
         await MoveAsync(Guid.NewGuid(), run.Id, direction);
 
         // Act: what a reloaded page gets back, read from the database.
@@ -115,6 +117,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
     {
         // Arrange
         GetDungeonRunByIdResult run = await CreateRunAsync();
+        await JoinAsync(run.Id);
 
         // Act
         DungeonCommandResult result = await MoveAsync(Guid.NewGuid(), run.Id, "up");

@@ -1,3 +1,4 @@
+using Dungeon.Application.Features.DungeonRunUseCase.AuthorizeDungeonRunAccess;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Application.Features.DungeonRunUseCase.MoveHero;
 using Dungeon.Application.Features.DungeonRunUseCase.SpawnMob;
@@ -7,9 +8,13 @@ using Dungeon.Domain.ValueObjects;
 using Dungeon.Presentation.Hubs;
 using FluentAssertions;
 using MediatR;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Connections.Features;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Moq;
 using Serilog.Core;
 
@@ -25,6 +30,7 @@ public class DungeonHubTests
     private readonly Mock<IGroupManager> _groupsMock = new();
     private readonly Mock<IHostEnvironment> _environmentMock = new();
     private readonly GetDungeonRunByIdResult _snapshot = new() { Id = DungeonId, Turn = 1 };
+    private readonly FeatureCollection _features = new();
     private readonly DungeonHub _hub;
 
     private readonly Mock<Dungeon.Application.Services.IEncounterCombatStarter> _encounterStarterMock =
@@ -46,6 +52,8 @@ public class DungeonHubTests
         var contextMock = new Mock<HubCallerContext>();
         contextMock.SetupGet(context => context.ConnectionId).Returns(ConnectionId);
         contextMock.SetupGet(context => context.ConnectionAborted).Returns(CancellationToken.None);
+        contextMock.SetupGet(context => context.Items).Returns(new Dictionary<object, object?>());
+        contextMock.SetupGet(context => context.Features).Returns(_features);
 
         RunIn(Environments.Production);
 
@@ -59,6 +67,7 @@ public class DungeonHubTests
             new HubCommandCache(new MemoryCache(new MemoryCacheOptions())),
             _encounterStarterMock.Object,
             _environmentMock.Object,
+            Options.Create(new DungeonHubOptions()),
             Logger.None
         )
         {
@@ -108,6 +117,9 @@ public class DungeonHubTests
     [Fact]
     public async Task MoveHero_Accepted_BroadcastsTheSnapshotToTheRunGroup()
     {
+        // Arrange
+        await JoinAsync();
+
         // Act
         DungeonCommandResult result = await _hub.MoveHero(Move(Guid.NewGuid()));
 
@@ -124,6 +136,7 @@ public class DungeonHubTests
     public async Task MoveHero_SameCommandIdTwice_AppliesTheMoveOnce()
     {
         // Arrange
+        await JoinAsync();
         Guid commandId = Guid.NewGuid();
 
         // Act
@@ -142,6 +155,7 @@ public class DungeonHubTests
     public async Task MoveHero_RefusedByAGameRule_ReturnsTheReasonAndBroadcastsNothing()
     {
         // Arrange
+        await JoinAsync();
         _mediatorMock
             .Setup(mediator =>
                 mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
@@ -163,6 +177,7 @@ public class DungeonHubTests
     public async Task MoveHero_RefusedThenRetriedWithTheSameCommandId_IsEvaluatedAgain()
     {
         // Arrange
+        await JoinAsync();
         Guid commandId = Guid.NewGuid();
         _mediatorMock
             .SetupSequence(mediator =>
@@ -197,6 +212,7 @@ public class DungeonHubTests
     public async Task MoveHero_WhileAFightIsInProgress_IsRefusedAsInCombat()
     {
         // Arrange
+        await JoinAsync();
         _mediatorMock
             .Setup(mediator =>
                 mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
@@ -215,6 +231,9 @@ public class DungeonHubTests
     [Fact]
     public async Task MoveHero_NoFightWaiting_ReadsTheRunOnceAndNeverCallsCombat()
     {
+        // Arrange
+        await JoinAsync();
+
         // Act
         await _hub.MoveHero(Move(Guid.NewGuid()));
 
@@ -231,6 +250,7 @@ public class DungeonHubTests
     )
     {
         // Arrange
+        await JoinAsync();
         GetDungeonRunByIdResult refreshed = new() { Id = DungeonId, Turn = 2 };
         ReadSnapshots(Waiting(status), refreshed);
 
@@ -251,6 +271,7 @@ public class DungeonHubTests
     public async Task MoveHero_FightAlreadyOpenOrSettled_DoesNotCallCombat(string status)
     {
         // Arrange
+        await JoinAsync();
         ReadSnapshots(Waiting(status));
 
         // Act
@@ -265,6 +286,7 @@ public class DungeonHubTests
     public async Task RetryEncounter_FailedEncounter_AsksCombatAgainAndReturnsTheRefreshedSnapshot()
     {
         // Arrange
+        await JoinAsync();
         GetDungeonRunByIdResult refreshed = new() { Id = DungeonId, Turn = 2 };
         ReadSnapshots(Waiting("failed"), refreshed);
 
@@ -287,6 +309,9 @@ public class DungeonHubTests
     [Fact]
     public async Task RetryEncounter_NothingWaiting_DoesNotCallCombat()
     {
+        // Arrange
+        await JoinAsync();
+
         // Act
         DungeonCommandResult result = await _hub.RetryEncounter(
             new RetryEncounterRequest(Guid.NewGuid(), DungeonId)
@@ -340,6 +365,7 @@ public class DungeonHubTests
     {
         // Arrange
         RunIn(Environments.Development);
+        await JoinAsync();
 
         // Act
         DungeonCommandResult result = await _hub.SpawnMob(Spawn());
@@ -408,6 +434,107 @@ public class DungeonHubTests
             starter => starter.StartPendingAsync(DungeonId, It.IsAny<CancellationToken>()),
             times
         );
+
+    [Fact]
+    public async Task JoinDungeon_SendsThePlayerOfTheConnectionToTheRosterCheck()
+    {
+        // Arrange (AC-2.1): the Gateway identifies the player.
+        Guid playerId = Guid.NewGuid();
+        ConnectAs(playerId.ToString());
+
+        // Act
+        await _hub.JoinDungeon(new JoinDungeonRequest(DungeonId));
+
+        // Assert
+        _mediatorMock.Verify(mediator =>
+            mediator.Send(
+                new AuthorizeDungeonRunAccessQuery(DungeonId, playerId, false),
+                It.IsAny<CancellationToken>()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task JoinDungeon_PlayerOutsideTheParty_IsForbiddenWithoutStateOrGroup()
+    {
+        // Arrange (AC-2.4, AC-2.5)
+        ConnectAs(Guid.NewGuid().ToString());
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(
+                    It.IsAny<AuthorizeDungeonRunAccessQuery>(),
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ThrowsAsync(new NotRunParticipantException(DungeonId));
+
+        // Act
+        DungeonCommandResult result = await _hub.JoinDungeon(new JoinDungeonRequest(DungeonId));
+
+        // Assert
+        result.Accepted.Should().BeFalse();
+        result.Error!.Code.Should().Be(DungeonCommandErrorCodes.Forbidden);
+        result.Snapshot.Should().BeNull();
+        _groupsMock.VerifyNoOtherCalls();
+        _mediatorMock.Verify(
+            mediator =>
+                mediator.Send(It.IsAny<GetDungeonRunByIdQuery>(), It.IsAny<CancellationToken>()),
+            Times.Never
+        );
+    }
+
+    [Fact]
+    public async Task MoveHero_WithoutJoiningTheRun_IsForbiddenAndNotApplied()
+    {
+        // Act (AC-2.3, AC-2.4): the client names a run it never joined.
+        DungeonCommandResult result = await _hub.MoveHero(Move(Guid.NewGuid()));
+
+        // Assert
+        result.Accepted.Should().BeFalse();
+        result.Error!.Code.Should().Be(DungeonCommandErrorCodes.Forbidden);
+        result.Snapshot.Should().BeNull();
+        _mediatorMock.VerifyNoOtherCalls();
+        _groupMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MoveHero_OnAnotherRunThanTheJoinedOne_IsForbidden()
+    {
+        // Arrange (AC-2.3)
+        await JoinAsync();
+        Guid otherRun = Guid.NewGuid();
+
+        // Act
+        DungeonCommandResult result = await _hub.MoveHero(
+            new MoveHeroRequest(Guid.NewGuid(), otherRun, "east")
+        );
+
+        // Assert
+        result.Error!.Code.Should().Be(DungeonCommandErrorCodes.Forbidden);
+        _mediatorMock.Verify(
+            mediator => mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>()),
+            Times.Never
+        );
+    }
+
+    /// <summary>Joins the run, then forgets the calls it made: a test counts those of its command.</summary>
+    private async Task JoinAsync()
+    {
+        await _hub.JoinDungeon(new JoinDungeonRequest(DungeonId));
+        _mediatorMock.Invocations.Clear();
+    }
+
+    private void ConnectAs(string userId)
+    {
+        DefaultHttpContext httpContext = new();
+        httpContext.Request.Headers[DungeonHub.UserIdHeader] = userId;
+        _features.Set<IHttpContextFeature>(new HttpContextFeature(httpContext));
+    }
+
+    private sealed class HttpContextFeature(HttpContext httpContext) : IHttpContextFeature
+    {
+        public HttpContext? HttpContext { get; set; } = httpContext;
+    }
 
     private void RunIn(string environmentName) =>
         _environmentMock

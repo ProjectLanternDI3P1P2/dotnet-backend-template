@@ -222,6 +222,7 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
             (heroIds ?? [Guid.NewGuid()]).Select(hero => new DungeonRunParticipant
             {
                 HeroId = hero.ToString(),
+                PlayerId = Guid.NewGuid().ToString(),
             })
         );
 

@@ -134,7 +134,7 @@ public sealed class ResolveEncounterCommandHandlerTests
             Guid.NewGuid(),
             _dungeon,
             DateTimeOffset.UtcNow,
-            [HeroId]
+            sandboxHeroIds: [HeroId]
         );
         run.MoveHero(
             Direction.East,
