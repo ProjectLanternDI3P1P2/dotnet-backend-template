@@ -21,6 +21,7 @@ public sealed class DungeonRun
     private readonly List<RunEncounter> _encounters = [];
     private List<int> _discoveredRoomIds = [];
     private List<Guid> _heroIds = [];
+    private List<Guid> _playerIds = [];
     private byte[] _visitedTiles = [];
 
     // Required by EF Core.
@@ -37,6 +38,21 @@ public sealed class DungeonRun
     /// roster, such as the REST sandbox.
     /// </summary>
     public IReadOnlyList<Guid> HeroIds => _heroIds;
+
+    /// <summary>The players of the party, in the order of <see cref="HeroIds"/>.</summary>
+    public IReadOnlyList<Guid> PlayerIds => _playerIds;
+
+    /// <summary>
+    /// Whether the run was started with a locked party of players; the REST sandbox starts runs
+    /// without one, even when it names the heroes that fight.
+    /// </summary>
+    public bool HasRoster => _heroIds.Count > 0;
+
+    /// <summary>
+    /// Whether the player is in the locked party. Nobody joins a run after it starts, so a
+    /// player outside the party never becomes one (ADR-GLOB-011).
+    /// </summary>
+    public bool IsParticipant(Guid playerId) => _playerIds.Contains(playerId);
 
     public Seed Seed { get; private set; }
 
@@ -89,7 +105,10 @@ public sealed class DungeonRun
 
     public Position HeroPosition => new(HeroX, HeroY);
 
-    /// <summary>The heroes of the party. Empty for a run started without Player (sandbox, dev).</summary>
+    /// <summary>
+    /// The heroes exploring the run and the hit points and mana they have left: those of the
+    /// locked party, or those the development launcher named for a run without a roster.
+    /// </summary>
     public IReadOnlyList<RunParticipant> Participants => _participants;
 
     /// <summary>Every encounter of the run, settled ones included.</summary>
@@ -108,15 +127,22 @@ public sealed class DungeonRun
 
     public DungeonSettings Settings => new(RoomCount, FloorCount);
 
+    /// <param name="party">The locked party, each player with their hero; none without a roster.</param>
+    /// <param name="sandboxHeroIds">
+    /// Heroes of a run without a roster (development launcher): they fight, but no player is
+    /// tied to them and they are not locked in the run. Ignored when there is a party.
+    /// </param>
     public static DungeonRun Start(
         Guid runId,
         Guid gameSessionId,
         GeneratedDungeon dungeon,
         DateTimeOffset startedAt,
-        IEnumerable<Guid>? heroIds = null
+        IEnumerable<PartyMember>? party = null,
+        IEnumerable<Guid>? sandboxHeroIds = null
     )
     {
         Position entrance = dungeon.Floors[0].Entrance;
+        List<PartyMember> members = party is null ? [] : [.. party];
 
         DungeonRun run = new()
         {
@@ -132,10 +158,12 @@ public sealed class DungeonRun
             HeroY = entrance.Y,
             Turn = 0,
             StartedAt = startedAt,
-            _heroIds = heroIds is null ? [] : [.. heroIds],
+            _heroIds = [.. members.Select(member => member.HeroId)],
+            _playerIds = [.. members.Select(member => member.PlayerId)],
         };
         run.ArriveOn(dungeon.Floors[0]);
-        foreach (Guid heroId in (heroIds ?? []).Distinct())
+        IEnumerable<Guid> heroIds = run.HasRoster ? run.HeroIds : sandboxHeroIds ?? [];
+        foreach (Guid heroId in heroIds.Distinct())
         {
             run._participants.Add(RunParticipant.Join(heroId));
         }

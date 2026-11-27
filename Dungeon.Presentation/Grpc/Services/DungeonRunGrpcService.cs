@@ -4,6 +4,7 @@ using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunByGameSessionI
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Contracts.V1;
 using Dungeon.Domain.Entities;
+using Dungeon.Domain.ValueObjects;
 using Grpc.Core;
 using MediatR;
 using Serilog.Context;
@@ -25,7 +26,7 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
     {
         Guid commandId = ParseUuid(request.CommandId, "command_id");
         Guid gameSessionId = ParseUuid(request.GameSessionId, "game_session_id");
-        List<Guid> heroIds = ParseParticipants(request.Participants);
+        List<PartyMember> participants = ParseParticipants(request.Participants);
         Guid requestedBy = ParseUuid(request.RequestedByPlayerId, "requested_by_player_id");
         Guid creator = ParseUuid(request.CreatorPlayerId, "creator_player_id");
         string? seed = string.IsNullOrWhiteSpace(request.Seed) ? null : request.Seed;
@@ -38,7 +39,7 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
             "gRPC request {CommandId} to start the run of game session {GameSessionId} with {HeroCount} heroes.",
             commandId,
             gameSessionId,
-            heroIds.Count
+            participants.Count
         );
 
         // The command id doubles as the id of a new run: a retry is idempotent.
@@ -47,7 +48,7 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
                 commandId,
                 gameSessionId,
                 seed,
-                heroIds,
+                participants,
                 requestedBy,
                 creator
             ),
@@ -105,25 +106,30 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
         return id;
     }
 
-    private static List<Guid> ParseParticipants(IEnumerable<DungeonRunParticipant> participants)
+    private static List<PartyMember> ParseParticipants(
+        IEnumerable<DungeonRunParticipant> participants
+    )
     {
-        List<Guid> heroIds = participants
-            .Select(participant => ParseUuid(participant.HeroId, "participants.hero_id"))
+        List<PartyMember> party = participants
+            .Select(participant => new PartyMember(
+                ParseUuid(participant.PlayerId, "participants.player_id"),
+                ParseUuid(participant.HeroId, "participants.hero_id")
+            ))
             .ToList();
 
-        if (heroIds.Count is 0 or > DungeonRun.MaximumPartySize)
+        if (party.Count is 0 or > DungeonRun.MaximumPartySize)
         {
             throw InvalidArgument(
-                $"participants must hold 1 hero (solo) to {DungeonRun.MaximumPartySize} heroes (multiplayer), not {heroIds.Count}."
+                $"participants must hold 1 hero (solo) to {DungeonRun.MaximumPartySize} heroes (multiplayer), not {party.Count}."
             );
         }
 
-        if (heroIds.Distinct().Count() != heroIds.Count)
+        if (party.Select(member => member.HeroId).Distinct().Count() != party.Count)
         {
             throw InvalidArgument("participants must list each hero once.");
         }
 
-        return heroIds;
+        return party;
     }
 
     private static RpcException InvalidArgument(string detail) =>

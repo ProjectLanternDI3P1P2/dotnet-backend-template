@@ -62,7 +62,8 @@ public sealed class CreateDungeonRunCommandHandler(
         }
 
         // Checked after the replays above: a retry must not trip over its own heroes.
-        IReadOnlyList<Guid> heroIds = request.HeroIds ?? [];
+        IReadOnlyList<PartyMember> participants = request.Participants ?? [];
+        List<Guid> heroIds = [.. participants.Select(participant => participant.HeroId)];
         if (heroIds.Count > 0)
         {
             IReadOnlyList<Guid> busyHeroes = await dungeonRunRepository.FindHeroesInActiveRunAsync(
@@ -87,7 +88,14 @@ public sealed class CreateDungeonRunCommandHandler(
         GeneratedDungeon dungeon = dungeonProvider.Get(seed, settings, generatorVersion);
 
         await dungeonRunRepository.AddAsync(
-            DungeonRun.Start(request.RunId, request.GameSessionId, dungeon, clock.UtcNow, heroIds),
+            DungeonRun.Start(
+                request.RunId,
+                request.GameSessionId,
+                dungeon,
+                clock.UtcNow,
+                participants,
+                request.SandboxHeroIds
+            ),
             cancellationToken
         );
     }

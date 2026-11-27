@@ -87,6 +87,13 @@ namespace Dungeon.Infrastructure.Migrations
                         .HasColumnName("HeroIds")
                         .HasDefaultValueSql("'{}'");
 
+                    b.PrimitiveCollection<List<Guid>>("_playerIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("PlayerIds")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<byte[]>("_visitedTiles")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

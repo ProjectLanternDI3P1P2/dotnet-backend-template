@@ -56,6 +56,10 @@ message CreateDungeonRunRequest {
 message DungeonRunParticipant {
   // RFC 4122 textual UUID of the hero, owned by Player.
   string hero_id = 1;
+
+  // RFC 4122 textual UUID of the player who plays the hero: the X-User-Id the
+  // Gateway gives them. Only these players may join the run on the Dungeon hub.
+  string player_id = 2;
 }
 
 message CreateDungeonRunResponse {

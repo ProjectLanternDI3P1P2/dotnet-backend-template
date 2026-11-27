@@ -142,6 +142,15 @@ public class DungeonRunConfiguration : IEntityTypeConfiguration<DungeonRun>
             .HasDefaultValueSql("'{}'");
         builder.HasIndex("_heroIds").HasMethod("gin");
 
+        // The players of the party, in the order of HeroIds: who may join the hub group.
+        builder.Ignore(run => run.PlayerIds);
+        builder.Ignore(run => run.HasRoster);
+        builder
+            .Property<List<Guid>>("_playerIds")
+            .HasColumnName("PlayerIds")
+            .IsRequired()
+            .HasDefaultValueSql("'{}'");
+
         builder.Ignore(run => run.VisitedTiles);
         builder
             .Property<byte[]>("_visitedTiles")
