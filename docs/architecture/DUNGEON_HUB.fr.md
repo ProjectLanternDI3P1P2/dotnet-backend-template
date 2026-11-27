@@ -10,11 +10,12 @@ L'ancien endpoint REST (`POST /api/v1/dungeon-runs/{runId}/moves`) est
 (revalidée par `ETag`), lecture d'un run, création en développement, ouverture
 d'un coffre et `boss-defeats` en attendant le gRPC Combat.
 
-**Périmètre actuel : solo.** Les groupes existent déjà (`dungeon:{DungeonId}`),
-le protocole ne changera donc pas pour le multijoueur. Aucun contrôle de
-participant n'est fait pour l'instant : toute connexion qui connaît l'id d'un run
-peut le rejoindre. La restriction au roster de la `GameSession` arrivera avec le
-multijoueur.
+**Solo et multijoueur.** Un run a un roster verrouillé de 1 à 4 joueurs, transmis
+par Player à `CreateDungeonRun`. Seuls ces joueurs rejoignent le groupe
+`dungeon:{DungeonId}`, que le service construit lui-même : le client ne choisit
+jamais de groupe, et un token valide ne suffit pas. Un run sans roster (bac à
+sable REST) n'est joignable que si `DungeonHub:AllowRunsWithoutRoster` vaut `true`,
+ce qui n'est le cas qu'en `Development`.
 
 ## 1. Connexion
 
@@ -23,7 +24,7 @@ multijoueur.
 | Route | `/hubs/dungeons` (via Traefik en WSS ; en local `http://localhost:8080/hubs/dungeons`) |
 | Transport | WebSocket (fallback SSE / long polling géré par le client SignalR) |
 | Protocole | JSON, propriétés en camelCase, `Guid` en texte |
-| Identité | `X-User-Id` injecté par Traefik (ADR-GLOB-004), journalisé uniquement |
+| Identité | `X-User-Id` injecté par Traefik (ADR-GLOB-004) : le joueur doit être dans le roster du run pour le rejoindre |
 
 ```ts
 import * as signalR from "@microsoft/signalr";
@@ -51,7 +52,7 @@ d'erreur métier : un refus est une réponse `accepted: false`.
 
 | Méthode | Paramètre | Effet |
 | --- | --- | --- |
-| `JoinDungeon` | `{ dungeonId }` | Rejoint le groupe `dungeon:{dungeonId}` et renvoie le snapshot courant. Rappeler pour se resynchroniser (après reconnexion, conflit, etc.). |
+| `JoinDungeon` | `{ dungeonId }` | Vérifie que le joueur (`X-User-Id`) est dans le roster, puis rejoint le groupe `dungeon:{dungeonId}` et renvoie le snapshot courant. Refusé (`forbidden`, sans snapshot) sinon. Rappeler pour se resynchroniser (après reconnexion, conflit, etc.). Obligatoire avant toute commande : une connexion n'envoie des commandes qu'aux runs qu'elle a rejoints. |
 | `MoveHero` | `{ commandId, dungeonId, direction }` | Une tuile, un tour, puis le tour des mobs. `direction` : `north`, `east`, `south`, `west`. Entrer dans la grille ouverte de la salle du boss fait descendre à l'étage suivant. |
 | `RetryEncounter` | `{ commandId, dungeonId }` | Redemande à Combat le combat d'une rencontre `pending` ou `failed`, avec la **même** clé d'idempotence (jamais un second combat). `JoinDungeon` relance aussi une rencontre en attente. |
 | `SpawnMob` | `{ commandId, dungeonId, kind, x, y }` | **Debug.** Pose un mob (`zombie`, `mage`, `goblin`, `bat`) sur une case libre de la salle. Refusé (`refused`) hors de l'environnement `Development`, puis hors du bac à sable : en `Development` seulement, la seed réservée `0000000SANDBX` génère deux salles nues reliées par un couloir, sans élément ; ailleurs, c'est une seed ordinaire. Les mobs ne jouent pas au spawn mais au prochain déplacement du héros. |
@@ -120,6 +121,7 @@ Refus :
 | --- | --- | --- | --- |
 | `validation` | 422 | `commandId` vide, direction inconnue, id manquant | Corriger la requête |
 | `notFound` | 404 | Run inconnu | Revenir au lobby |
+| `forbidden` | 403 | Joueur hors du roster du run, ou commande sur un run que la connexion n'a pas rejoint. Aucun état du run n'est renvoyé | Revenir au lobby, ou `JoinDungeon` d'abord |
 | `refused` | 409 | Règle de jeu : mur, eau, lave, grille fermée, pas vers un mob, run terminé, run d'une ancienne version du générateur | Afficher, rien n'a changé |
 | `conflict` | 409 | Deux commandes simultanées sur le même run | `JoinDungeon` puis rejouer avec un **nouveau** `commandId` |
 | `internal` | 500 | Erreur serveur | Réessayer plus tard |
@@ -221,7 +223,6 @@ sequenceDiagram
 
 ## 7. Pas encore en place
 
-- Autorisation par participant (roster de la `GameSession`) : multijoueur.
 - Orchestration des combats de salle ; l'ouverture des coffres passe déjà par
   l'API HTTP Dungeon puis par `GenerateChestLoot` en gRPC vers Reward.
 - gRPC `AbandonDungeonRun`.

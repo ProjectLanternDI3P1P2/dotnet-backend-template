@@ -35,9 +35,11 @@ the dungeon and starts the run; the response carries the `run_id` (the
 - `command_id`: the idempotency key of the Player command (UUID). It becomes the
   id of the run when the call creates one.
 - `game_session_id`: the Player game session (UUID).
-- `participants`: the party, 1 hero (solo) to 4 heroes (multiplayer), each once.
-  It is locked for the whole run: no hero joins or leaves an active run, and a
-  hero takes part in one active run at a time.
+- `participants`: the party, 1 hero (solo) to 4 heroes (multiplayer), each once,
+  each with the `player_id` (UUID, the player's `X-User-Id`) who plays it. It is
+  locked for the whole run: no hero joins or leaves an active run, a hero takes
+  part in one active run at a time, and only these players may join the run on
+  the Dungeon hub.
 - `seed`: empty for a new dungeon, or a seed of a previous run to replay it.
 - `requested_by_player_id`: the player who asked to start the run (UUID).
 - `creator_player_id`: the creator of the game session (UUID). Player checks that
@@ -57,7 +59,7 @@ both are echoed in the response trailers and carried by every Dungeon log.
 
 | Status | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | A malformed id, no participant or more than 4, a hero listed twice, an invalid seed. |
+| `INVALID_ARGUMENT` | A malformed id (`player_id` included), no participant or more than 4, a hero listed twice, an invalid seed. |
 | `PERMISSION_DENIED` | `requested_by_player_id` is not `creator_player_id`: only the creator starts the run. |
 | `FAILED_PRECONDITION` | A hero of the party is already in an active run; the detail lists them. |
 | `ALREADY_EXISTS` | `command_id` already started the run of another game session. |
@@ -70,7 +72,7 @@ CreateDungeonRunResponse run = await client.CreateDungeonRunAsync(
     {
         CommandId = commandId.ToString(),
         GameSessionId = sessionId.ToString(),
-        Participants = { new DungeonRunParticipant { HeroId = heroId.ToString() } },
+        Participants = { new DungeonRunParticipant { HeroId = heroId.ToString(), PlayerId = playerId.ToString() } },
         RequestedByPlayerId = playerId.ToString(),
         CreatorPlayerId = session.CreatorPlayerId.ToString(),
     },
