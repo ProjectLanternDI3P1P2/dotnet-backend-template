@@ -17,6 +17,7 @@ public class PlayerDbContext(DbContextOptions<PlayerDbContext> options) : DbCont
     public DbSet<GameSession> GameSessions => Set<GameSession>();
     public DbSet<GameSessionMember> GameSessionMembers => Set<GameSessionMember>();
     public DbSet<GameSessionTransition> GameSessionTransitions => Set<GameSessionTransition>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

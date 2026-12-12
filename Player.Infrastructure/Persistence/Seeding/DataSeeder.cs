@@ -8,6 +8,7 @@ public static class DataSeeder
 {
     private const string TruncateDevelopmentDataSql = """
         TRUNCATE TABLE
+            "outbox_message",
             "game_session_transition",
             "game_session_member",
             "game_session",

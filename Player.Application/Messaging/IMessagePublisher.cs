@@ -1,7 +1,9 @@
+using Player.Domain.Entities;
+
 namespace Player.Application.Messaging;
 
-/// <summary>Seam used by application use cases to publish integration messages.</summary>
+/// <summary>Publishes the stored integration message without changing its body.</summary>
 public interface IMessagePublisher
 {
-    Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken);
+    Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken);
 }
