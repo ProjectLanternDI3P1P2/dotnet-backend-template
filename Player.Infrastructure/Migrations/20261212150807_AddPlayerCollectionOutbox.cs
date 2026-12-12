@@ -8,6 +8,13 @@ namespace Player.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddPlayerCollectionOutbox : Migration
     {
+        private static readonly string[] OutboxIndexColumns =
+        [
+            "attempts",
+            "occurred_at",
+            "message_id",
+        ];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -42,7 +49,7 @@ namespace Player.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_outbox_message_attempts_occurred_at_message_id",
                 table: "outbox_message",
-                columns: new[] { "attempts", "occurred_at", "message_id" },
+                columns: OutboxIndexColumns,
                 filter: "published_at IS NULL"
             );
         }

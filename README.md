@@ -227,6 +227,11 @@ migrations. Set
 `PLAYER_TEST_DATABASE_CONNECTION` to use another administrative PostgreSQL
 connection; it is never reset itself.
 
+Set `PLAYER_TEST_RABBITMQ_HOST` to include the lobby publication test against a
+RabbitMQ broker. `PLAYER_TEST_RABBITMQ_PORT` defaults to `5672`, and
+`PLAYER_TEST_RABBITMQ_USER` and `PLAYER_TEST_RABBITMQ_PASSWORD` default to `guest`.
+CI provisions a dedicated broker and runs this test during coverage collection.
+
 ## Repository administration
 
 1. Create the repository **public** (SonarQube Cloud's free tier requires it).
