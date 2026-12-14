@@ -1,10 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Contracts.V1;
 using Dungeon.Domain.Entities;
-using Dungeon.Domain.Services;
-using Dungeon.Infrastructure.Messaging;
+using Dungeon.Infrastructure;
 using Dungeon.Infrastructure.Persistence;
 using FluentAssertions;
 using Grpc.Core;
@@ -12,9 +12,9 @@ using Grpc.Net.Client;
 using Leaderboard.Contracts.Collection.V1;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
 using RabbitMQ.Client;
 
 namespace Dungeon.Test.Integration.Dungeons;
@@ -193,27 +193,20 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Outbox_WhenRouteIsMissing_RetriesTheSameProtobufMessage()
+    public async Task OutboxWorker_WhenRouteIsMissing_RetriesTheSameProtobufMessage()
     {
         string? uri = Environment.GetEnvironmentVariable("DUNGEON_TEST_RABBITMQ_URI");
         Assert.SkipWhen(
             string.IsNullOrEmpty(uri),
             "DUNGEON_TEST_RABBITMQ_URI is required for the broker test."
         );
-        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        CancellationToken cancellationToken = timeout.Token;
         var broker = new ConnectionFactory { Uri = new Uri(uri!) };
         string exchange = $"dungeon.test.{Guid.NewGuid():N}";
-        var settings = Options.Create(
-            new RabbitMqOptions
-            {
-                ExchangeName = exchange,
-                HostName = broker.HostName,
-                Port = broker.Port,
-                VirtualHost = broker.VirtualHost,
-                UserName = broker.UserName,
-                Password = broker.Password,
-            }
-        );
         await using IConnection connection = await broker.CreateConnectionAsync(cancellationToken);
         await using IChannel channel = await connection.CreateChannelAsync(
             cancellationToken: cancellationToken
@@ -222,23 +215,32 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
         var request = Request(Guid.NewGuid(), Guid.NewGuid());
         request.Participants[0].PlayerId = Guid.NewGuid().ToString();
         await Client.CreateDungeonRunAsync(request, cancellationToken: cancellationToken);
-        await using var scope = factory!.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
-        var publisher = new RabbitMqMessagePublisher(
-            settings,
-            NullLogger<RabbitMqMessagePublisher>.Instance
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = database!.ConnectionString,
+                ["RabbitMq:Enabled"] = "true",
+                ["RabbitMq:ExchangeName"] = exchange,
+                ["RabbitMq:HostName"] = broker.HostName,
+                ["RabbitMq:Port"] = broker.Port.ToString(CultureInfo.InvariantCulture),
+                ["RabbitMq:VirtualHost"] = broker.VirtualHost,
+                ["RabbitMq:UserName"] = broker.UserName,
+                ["RabbitMq:Password"] = broker.Password,
+            }
         );
-        var dispatcher = new OutboxDispatcher(
-            db,
-            publisher,
-            scope.ServiceProvider.GetRequiredService<IClock>(),
-            NullLogger<OutboxDispatcher>.Instance
-        );
+        builder.Services.AddInfrastructureServices(builder.Configuration);
+        using IHost workerHost = builder.Build();
         try
         {
-            (await dispatcher.DispatchNextAsync(cancellationToken)).Should().BeFalse();
-            var pending = await db.OutboxMessages.AsNoTracking().SingleAsync(cancellationToken);
-            pending.Attempts.Should().Be(1);
+            await workerHost.StartAsync(cancellationToken);
+            await using var scope = workerHost.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
+            OutboxMessage pending = await WaitForOutboxAsync(
+                db,
+                message => message.Attempts > 0,
+                cancellationToken
+            );
             pending.PublishedAt.Should().BeNull();
 
             QueueDeclareOk queue = await channel.QueueDeclareAsync(
@@ -250,7 +252,13 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
                 pending.RoutingKey,
                 cancellationToken: cancellationToken
             );
-            (await dispatcher.DispatchNextAsync(cancellationToken)).Should().BeTrue();
+            OutboxMessage published = await WaitForOutboxAsync(
+                db,
+                message => message.PublishedAt.HasValue,
+                cancellationToken
+            );
+            published.Attempts.Should().BeGreaterThan(pending.Attempts);
+
             BasicGetResult? receipt = await channel.BasicGetAsync(
                 queue.QueueName,
                 autoAck: true,
@@ -261,17 +269,30 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
             receipt.BasicProperties.Persistent.Should().BeTrue();
             receipt.BasicProperties.ContentType.Should().Be("application/x-protobuf");
             receipt.Body.ToArray().Should().Equal(pending.Body);
-
-            OutboxMessage published = await db
-                .OutboxMessages.AsNoTracking()
-                .SingleAsync(cancellationToken);
-            published.PublishedAt.Should().NotBeNull();
-            published.Attempts.Should().Be(2);
-            (await dispatcher.DispatchNextAsync(cancellationToken)).Should().BeFalse();
         }
         finally
         {
-            await channel.ExchangeDeleteAsync(exchange, cancellationToken: cancellationToken);
+            await workerHost.StopAsync(TestContext.Current.CancellationToken);
+            await channel.ExchangeDeleteAsync(
+                exchange,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+        }
+    }
+
+    private static async Task<OutboxMessage> WaitForOutboxAsync(
+        DungeonDbContext db,
+        Func<OutboxMessage, bool> condition,
+        CancellationToken cancellationToken
+    )
+    {
+        while (true)
+        {
+            var message = await db.OutboxMessages.AsNoTracking().SingleAsync(cancellationToken);
+            if (condition(message))
+                return message;
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
         }
     }
 

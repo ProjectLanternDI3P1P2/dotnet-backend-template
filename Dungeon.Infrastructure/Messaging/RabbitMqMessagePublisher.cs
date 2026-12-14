@@ -77,11 +77,12 @@ public sealed class RabbitMqMessagePublisher(
         );
         await DeclareExchangeAsync(channel, settings.ExchangeName, publishToken);
 
+        string messageId = message.MessageId.ToString("D");
         var properties = new BasicProperties
         {
             Persistent = true,
             ContentType = "application/x-protobuf",
-            MessageId = message.MessageId.ToString("D"),
+            MessageId = messageId,
         };
         await channel.BasicPublishAsync(
             settings.ExchangeName,
@@ -95,7 +96,7 @@ public sealed class RabbitMqMessagePublisher(
         logger.LogInformation(
             "Confirmed publication of {RoutingKey} with message {MessageId}",
             message.RoutingKey,
-            message.MessageId
+            messageId
         );
     }
 
