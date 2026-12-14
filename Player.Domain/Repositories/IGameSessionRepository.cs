@@ -22,4 +22,5 @@ public interface IGameSessionRepository
     void AddMember(GameSessionMember member);
     void AddTransition(GameSessionTransition transition);
     void AddIdempotencyKey(IdempotencyKey idempotencyKey);
+    void AddOutboxMessage(OutboxMessage message);
 }

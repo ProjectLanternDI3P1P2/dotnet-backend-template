@@ -154,18 +154,18 @@ PostgreSQL port `5433`. The Compose API uses its own `postgres:5432` connection.
 
 ## Asynchronous messaging
 
-`IMessagePublisher` is the application seam for integration messages; its
-`MessageEnvelope` contains no RabbitMQ type. `RabbitMqMessagePublisher` is the
-RabbitMQ adapter registered when `RabbitMq:Enabled` is true. It serializes the
-broker-independent Protobuf envelope from `player_events_v1.proto`, declares the
-durable `player.events` topic exchange, and publishes each event with the routing
-key `<type>.v<version>`.
+Creating a solo lobby records `player.game-session-participant-joined.v1` in the
+PostgreSQL outbox in the same transaction as the lobby and its first member.
+The body is a validated Protobuf `leaderboard.collection.v1.GameEventEnvelope`.
+Its message ID identifies the event, its transaction ID identifies the persisted
+`LobbyCreated` transition, its correlation ID identifies the lobby, and its
+causation ID identifies the create-lobby command.
 
-Creating a player publishes `player.player.created.v1`, whose payload is the
-versioned `PlayerCreated` Protobuf message. In Compose, the adapter connects to
-the `rabbitmq` service. For a local run without the broker, leave `Enabled` false;
-the no-op adapter keeps the application runnable while preserving the same
-application interface.
+With `RabbitMq:Enabled` set to `true`, the worker publishes the stored bytes as a
+persistent message to the durable `player.events` topic exchange and waits for
+confirmation. Retries reuse the same bytes and message ID. The event stays in
+the outbox while RabbitMQ is disabled or the publication fails. To collect these
+events, bind Leaderboard's consumer on the same broker to the event's routing key.
 
 ## Branching flow
 
@@ -226,6 +226,11 @@ Each fixture creates and drops a unique database, then applies the service
 migrations. Set
 `PLAYER_TEST_DATABASE_CONNECTION` to use another administrative PostgreSQL
 connection; it is never reset itself.
+
+Set `PLAYER_TEST_RABBITMQ_HOST` to include the lobby publication test against a
+RabbitMQ broker. `PLAYER_TEST_RABBITMQ_PORT` defaults to `5672`, and
+`PLAYER_TEST_RABBITMQ_USER` and `PLAYER_TEST_RABBITMQ_PASSWORD` default to `guest`.
+CI provisions a dedicated broker and runs this test during coverage collection.
 
 ## Repository administration
 

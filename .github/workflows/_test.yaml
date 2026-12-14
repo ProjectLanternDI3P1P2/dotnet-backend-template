@@ -25,6 +25,18 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: player-test
+          RABBITMQ_DEFAULT_PASS: player-test
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,6 +59,9 @@ jobs:
       - name: Run tests
         env:
           PLAYER_TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=player_test;Username=player
+          PLAYER_TEST_RABBITMQ_HOST: localhost
+          PLAYER_TEST_RABBITMQ_USER: player-test
+          PLAYER_TEST_RABBITMQ_PASSWORD: player-test
         run: dotnet test --solution Player.Presentation.slnx
 
       - name: Verify production migration command against disposable PostgreSQL

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Leaderboard.Contracts.Collection.V1;
 using Moq;
 using Player.Application.Features.GameSessionUseCase;
 using Player.Application.Features.GameSessionUseCase.ChangeSessionHero;
@@ -20,11 +21,16 @@ public sealed class GameSessionHandlersTests
     {
         Guid playerId = Guid.NewGuid();
         Guid heroId = Guid.NewGuid();
+        Guid commandId = Guid.NewGuid();
         var repository = CreateRepository(playerId, heroId);
+        OutboxMessage? message = null;
+        repository
+            .Setup(x => x.AddOutboxMessage(It.IsAny<OutboxMessage>()))
+            .Callback<OutboxMessage>(outboxMessage => message = outboxMessage);
         var handler = new CreateSoloLobbyCommandHandler(repository.Object, new FixedClock());
 
         GameSessionSnapshot result = await handler.Handle(
-            new CreateSoloLobbyCommand(playerId, heroId, null, Guid.NewGuid()),
+            new CreateSoloLobbyCommand(playerId, heroId, null, commandId),
             TestContext.Current.CancellationToken
         );
 
@@ -42,6 +48,18 @@ public sealed class GameSessionHandlersTests
                 ),
             Times.Once
         );
+        message.Should().NotBeNull();
+        message!.RoutingKey.Should().Be("player.game-session-participant-joined.v1");
+        var envelope = GameEventEnvelope.Parser.ParseFrom(message.Body);
+        GameEventContract.Validate(envelope).Should().BeEmpty();
+        envelope.MessageId.Should().Be(message.MessageId.ToString("D"));
+        envelope.TransactionId.Should().Be(message.TransactionId.ToString("D"));
+        envelope.CorrelationId.Should().Be(result.SessionId.ToString("D"));
+        envelope.CausationId.Should().Be(commandId.ToString("D"));
+        envelope.ParticipantJoined.GameSessionId.Should().Be(result.SessionId.ToString("D"));
+        envelope.ParticipantJoined.Actor.PlayerId.Should().Be(playerId.ToString("D"));
+        envelope.ParticipantJoined.Actor.HeroId.Should().Be(heroId.ToString("D"));
+        envelope.ParticipantJoined.IsCreator.Should().BeTrue();
     }
 
     [Fact]
@@ -284,6 +302,7 @@ public sealed class GameSessionHandlersTests
             .Which.ActiveSessionId.Should()
             .Be(ongoingSessionId);
         repository.Verify(x => x.Add(It.IsAny<GameSession>()), Times.Never);
+        repository.Verify(x => x.AddOutboxMessage(It.IsAny<OutboxMessage>()), Times.Never);
     }
 
     [Fact]

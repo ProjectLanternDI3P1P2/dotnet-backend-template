@@ -1,8 +1,7 @@
-using Google.Protobuf;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Player.Application.Messaging;
-using Player.Contracts.Events.V1;
+using Player.Domain.Entities;
 using RabbitMQ.Client;
 
 namespace Player.Infrastructure.Messaging;
@@ -13,8 +12,15 @@ public sealed class RabbitMqMessagePublisher(
     ILogger<RabbitMqMessagePublisher> logger
 ) : IMessagePublisher
 {
-    public async Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken)
+    private static readonly TimeSpan PublishTimeout = TimeSpan.FromSeconds(15);
+
+    public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
+        using var publishTimeout = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken
+        );
+        publishTimeout.CancelAfter(PublishTimeout);
+        CancellationToken publishToken = publishTimeout.Token;
         RabbitMqOptions settings = options.Value;
         ConnectionFactory factory = new()
         {
@@ -23,44 +29,49 @@ public sealed class RabbitMqMessagePublisher(
             VirtualHost = settings.VirtualHost,
             UserName = settings.UserName,
             Password = settings.Password,
+            AutomaticRecoveryEnabled = false,
+            RequestedConnectionTimeout = PublishTimeout,
+            HandshakeContinuationTimeout = PublishTimeout,
+            ContinuationTimeout = PublishTimeout,
         };
 
-        await using IConnection connection = await factory.CreateConnectionAsync(cancellationToken);
+        await using IConnection connection = await factory.CreateConnectionAsync(publishToken);
         await using IChannel channel = await connection.CreateChannelAsync(
-            cancellationToken: cancellationToken
+            new CreateChannelOptions(
+                publisherConfirmationsEnabled: true,
+                publisherConfirmationTrackingEnabled: true
+            ),
+            cancellationToken: publishToken
         );
         await channel.ExchangeDeclareAsync(
             settings.ExchangeName,
             ExchangeType.Topic,
             durable: true,
             autoDelete: false,
-            cancellationToken: cancellationToken
+            cancellationToken: publishToken
         );
 
-        MessageEnvelopeMessage envelope = new()
+        BasicProperties properties = new()
         {
-            MessageId = message.MessageId.ToString(),
-            CorrelationId = message.CorrelationId,
-            CausationId = message.CausationId ?? string.Empty,
-            Type = message.Type,
-            Version = message.Version,
-            OccurredAtUtc = message.OccurredAtUtc.ToString("O"),
-            Producer = message.Producer,
-            Payload = ByteString.CopyFrom(message.Payload.Span),
+            Persistent = true,
+            ContentType = "application/x-protobuf",
+            MessageId = message.MessageId.ToString("D"),
         };
 
         await channel.BasicPublishAsync(
             settings.ExchangeName,
-            $"{message.Type}.v{message.Version}",
+            message.RoutingKey,
             mandatory: true,
-            body: envelope.ToByteArray(),
-            cancellationToken: cancellationToken
+            basicProperties: properties,
+            body: message.Body,
+            cancellationToken: publishToken
         );
 
         logger.LogInformation(
-            "Published integration message {MessageType} with id {MessageId}",
-            message.Type,
-            message.MessageId
+            "Confirmed publication of {RoutingKey} with message {MessageId} and transaction {TransactionId}",
+            message.RoutingKey,
+            message.MessageId,
+            message.TransactionId
         );
     }
 }
