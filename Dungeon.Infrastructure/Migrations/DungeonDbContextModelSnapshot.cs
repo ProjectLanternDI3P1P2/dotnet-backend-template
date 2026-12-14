@@ -324,6 +324,9 @@ namespace Dungeon.Infrastructure.Migrations
                             b1.Property<int?>("CurrentMana")
                                 .HasColumnType("integer");
 
+                            b1.Property<Guid?>("PlayerId")
+                                .HasColumnType("uuid");
+
                             b1.HasKey("DungeonRunId", "HeroId");
 
                             b1.ToTable("DungeonRunParticipants", (string)null);
