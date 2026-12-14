@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.0...v2.6.1) (2026-12-14)
+
+
+### Fixed
+
+* fix ([0aa86d8](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/0aa86d864e55df8c0ff008f9f75dd131bf556162))
+
 ## [2.6.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.5.0...v2.6.0) (2026-11-27)
 
 
