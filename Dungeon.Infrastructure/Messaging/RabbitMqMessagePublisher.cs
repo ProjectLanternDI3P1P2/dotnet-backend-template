@@ -93,11 +93,14 @@ public sealed class RabbitMqMessagePublisher(
             cancellationToken: publishToken
         );
 
-        logger.LogInformation(
-            "Confirmed publication of {RoutingKey} with message {MessageId}",
-            message.RoutingKey,
-            messageId
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Confirmed publication of {RoutingKey} with message {MessageId}",
+                message.RoutingKey,
+                messageId
+            );
+        }
     }
 
     private static ConnectionFactory CreateConnectionFactory(RabbitMqOptions settings) =>
