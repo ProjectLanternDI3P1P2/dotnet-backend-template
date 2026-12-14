@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v6.0.0...contracts-v7.0.0) (2026-12-14)
+
+
+### Fixed
+
+* fix ([0e5d42f](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/0e5d42fdb96137e758faccaf7a8471aeb445bd78))
+
 ## [6.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v5.0.0...contracts-v6.0.0) (2026-11-27)
 
 
