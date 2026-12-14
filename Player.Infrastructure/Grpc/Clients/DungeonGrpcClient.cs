@@ -30,6 +30,7 @@ public sealed class DungeonGrpcClient(
             participants.Select(participant => new DungeonRunParticipant
             {
                 HeroId = participant.HeroId.ToString(),
+                PlayerId = participant.PlayerId.ToString(),
             })
         );
 
