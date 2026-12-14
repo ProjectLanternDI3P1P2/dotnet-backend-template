@@ -23,7 +23,8 @@ public static class MessagingServiceRegistration
             services
                 .AddSingleton<IMessagePublisher, RabbitMqMessagePublisher>()
                 .AddScoped<OutboxDispatcher>()
-                .AddHostedService<OutboxPublisherWorker>();
+                .AddHostedService<OutboxPublisherWorker>()
+                .AddHostedService<DungeonRunEndedConsumer>();
         }
 
         return services;

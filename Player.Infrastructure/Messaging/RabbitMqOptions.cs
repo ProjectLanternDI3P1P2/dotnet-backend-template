@@ -11,4 +11,10 @@ public sealed class RabbitMqOptions
     public string UserName { get; init; } = "guest";
     public string Password { get; init; } = "guest";
     public string ExchangeName { get; init; } = "player.events";
+
+    /// <summary>Exchange where Dungeon publishes, read for the end of the runs.</summary>
+    public string DungeonExchangeName { get; init; } = "dungeon.events";
+
+    /// <summary>Player's own queue of run ends, declared and bound by Player.</summary>
+    public string DungeonRunEndedQueueName { get; init; } = "player.dungeon-run-ended";
 }
