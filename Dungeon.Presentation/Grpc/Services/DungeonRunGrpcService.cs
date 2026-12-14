@@ -23,6 +23,13 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
         Guid commandId = ParseUuid(request.CommandId, "command_id");
         Guid gameSessionId = ParseUuid(request.GameSessionId, "game_session_id");
         List<Guid> heroIds = ParseParticipants(request.Participants);
+        Dictionary<Guid, Guid> playerIdsByHero = [];
+        for (int i = 0; i < heroIds.Count; i++)
+        {
+            string playerId = request.Participants[i].PlayerId;
+            if (playerId.Length != 0)
+                playerIdsByHero.Add(heroIds[i], ParseUuid(playerId, "participants.player_id"));
+        }
         string? seed = string.IsNullOrWhiteSpace(request.Seed) ? null : request.Seed;
 
         logger.Information(
@@ -34,7 +41,7 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
 
         // The command id doubles as the id of a new run: a retry is idempotent.
         await mediator.Send(
-            new CreateDungeonRunCommand(commandId, gameSessionId, seed, heroIds),
+            new CreateDungeonRunCommand(commandId, gameSessionId, seed, heroIds, playerIdsByHero),
             context.CancellationToken
         );
         // Read back by game session: a session started earlier keeps its first run.
