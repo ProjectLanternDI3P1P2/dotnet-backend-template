@@ -67,7 +67,8 @@ public sealed class CreateDungeonRunCommandHandler(
             request.GameSessionId,
             dungeon,
             clock.UtcNow,
-            request.HeroIds
+            request.HeroIds,
+            request.PlayerIdsByHero
         );
         await dungeonRunRepository.AddAsync(run, cancellationToken);
 
