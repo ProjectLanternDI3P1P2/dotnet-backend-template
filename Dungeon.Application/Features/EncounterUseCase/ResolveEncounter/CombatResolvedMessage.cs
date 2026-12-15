@@ -1,0 +1,56 @@
+using Dungeon.Domain.Entities;
+using Dungeon.Domain.Enums;
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
+using Progression.Combat.V1;
+
+namespace Dungeon.Application.Features.EncounterUseCase.ResolveEncounter;
+
+/// <summary>One Reward input per accepted combat, independent of kills and loot eligibility.</summary>
+public static class CombatResolvedMessage
+{
+    public const string RoutingKey = "dungeon.combat-resolved.v1";
+
+    public static OutboxMessage? Create(
+        DungeonRun run,
+        RunEncounter encounter,
+        ResolveEncounterCommand report,
+        DateTimeOffset resolvedAt
+    )
+    {
+        // Combat reports the fighters it recorded when the fight began, including knocked-out
+        // heroes. Use the run solely to resolve their owners. Older clients may lack owners.
+        var owners = run.Participants.ToDictionary(hero => hero.HeroId, hero => hero.PlayerId);
+        if (report.Heroes.Any(hero => owners[hero.HeroId] is null))
+            return null;
+
+        Guid messageId = Guid.NewGuid();
+        var result = new CombatResolved
+        {
+            MessageId = messageId.ToString("D"),
+            CombatId = report.CombatId.ToString("D"),
+            RunId = run.Id.ToString("D"),
+            GameSessionId = run.GameSessionId.ToString("D"),
+            DungeonLevel = run.DungeonLevel,
+            Floor = encounter.Floor + 1,
+            OccurredAt = Timestamp.FromDateTimeOffset(resolvedAt),
+            Won = report.Outcome == EncounterOutcome.Won,
+            Participants =
+            {
+                report.Heroes.Select(hero => new CombatParticipant
+                {
+                    HeroId = hero.HeroId.ToString("D"),
+                    PlayerId = owners[hero.HeroId]!.Value.ToString("D"),
+                }),
+            },
+        };
+
+        return new OutboxMessage
+        {
+            MessageId = messageId,
+            RoutingKey = RoutingKey,
+            OccurredAt = resolvedAt,
+            Body = result.ToByteArray(),
+        };
+    }
+}

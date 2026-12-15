@@ -51,6 +51,11 @@ namespace Dungeon.Infrastructure.Migrations
                     b.Property<int>("CurrentFloor")
                         .HasColumnType("integer");
 
+                    b.Property<int>("DungeonLevel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("FloorCount")
                         .HasColumnType("integer");
 

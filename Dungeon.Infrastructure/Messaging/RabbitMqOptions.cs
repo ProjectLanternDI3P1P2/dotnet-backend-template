@@ -11,4 +11,5 @@ public sealed class RabbitMqOptions
     public string UserName { get; init; } = "guest";
     public string Password { get; init; } = "guest";
     public string ExchangeName { get; init; } = "dungeon.events";
+    public string ProgressionExchangeName { get; init; } = "dungeon.progression";
 }
