@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.8.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.7.0...v2.8.0) (2026-12-15)
+
+
+### Added
+
+* **redis:** Update doc and add tests ([bd87d4a](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/bd87d4a2cf8b74c0b15ef9ee16374ebee95dd83c))
+
+
+### Fixed
+
+* **dungeon:** deduplicate hub moves in PostgreSQL ([24f2a48](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/24f2a485879fda08b5835475e8a0425fff30a97e))
+
 ## [2.7.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.1...v2.7.0) (2026-12-15)
 
 
