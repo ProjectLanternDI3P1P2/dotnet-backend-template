@@ -51,7 +51,9 @@ public static class BuilderExtension
         >();
         // Gameplay is a Hub concern. REST controllers remain reserved for
         // non-gameplay resources (ADR-GLOB-001 and ADR 0018).
-        var signalR = builder.Services.AddSignalR(options => options.AddFilter<SignalRCommandExceptionFilter>());
+        var signalR = builder.Services.AddSignalR(options =>
+            options.AddFilter<SignalRCommandExceptionFilter>()
+        );
         string? redisConnectionString = builder.Configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
         {
