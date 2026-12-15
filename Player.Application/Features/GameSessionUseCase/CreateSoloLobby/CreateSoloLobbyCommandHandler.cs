@@ -83,6 +83,7 @@ public sealed class CreateSoloLobbyCommandHandler(IGameSessionRepository reposit
             Id = Guid.NewGuid(),
             CreatorPlayerId = request.PlayerId,
             Status = GameSessionStatus.Lobby,
+            CreatedAt = now,
             Mode = "Solo",
             DungeonSeed = dungeonSeed,
             LastActiveAt = now,
