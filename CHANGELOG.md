@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.7.0](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.6.2...v1.7.0) (2026-12-15)
+
+
+### Added
+
+* **player:** add anonymous cacheable public profile endpoint ([6149f89](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/6149f895c7dd82fb03aae532f51fd074b21cb967))
+* **player:** close the game session when its dungeon run ends ([09e4375](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/09e437525604cdd6f9dcad7d2a8e56bdde9cd60a))
+* **player:** close the game session when its dungeon run ends ([023a32f](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/023a32f299d40771b234eff43bfb033a6bc3028b))
+* **player:** publish persisted lobby joins for collection ([7c20029](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/7c200297a167612cf51f34d426211ae7b26b00b4))
+* **player:** publish persisted lobby joins for collection ([e1ce84d](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/e1ce84dcb5fabd4a3b4ac58c9de8a37080ef381e))
+* **player:** send participant owners when starting dungeon runs ([4ca80af](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/4ca80af58064e35c6ddd31010429ad0ed9d8069e))
+* **player:** send participant owners when starting dungeon runs ([4ea10e8](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/4ea10e84f1cda3de5c69025b61680e8089f9ded4))
+
+
+### Fixed
+
+* **player:** target Dungeon contracts 8 for participant owners ([ce326cf](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/ce326cf72e8a5534e7618d778b85759836a11230))
+
 ## [1.6.2](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.6.1...v1.6.2) (2026-11-27)
 
 
