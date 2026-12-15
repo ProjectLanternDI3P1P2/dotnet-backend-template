@@ -115,6 +115,44 @@ namespace Dungeon.Infrastructure.Migrations
                     b.ToTable("OpenedChests", (string)null);
                 });
 
+            modelBuilder.Entity("Dungeon.Domain.Entities.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<byte[]>("Body")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("RoutingKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("routing_key");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("Attempts", "OccurredAt", "MessageId")
+                        .HasFilter("published_at IS NULL");
+
+                    b.ToTable("outbox_message", (string)null);
+                });
+
             modelBuilder.Entity("Dungeon.Domain.Entities.Player", b =>
                 {
                     b.Property<Guid>("Id")
@@ -285,6 +323,9 @@ namespace Dungeon.Infrastructure.Migrations
 
                             b1.Property<int?>("CurrentMana")
                                 .HasColumnType("integer");
+
+                            b1.Property<Guid?>("PlayerId")
+                                .HasColumnType("uuid");
 
                             b1.HasKey("DungeonRunId", "HeroId");
 

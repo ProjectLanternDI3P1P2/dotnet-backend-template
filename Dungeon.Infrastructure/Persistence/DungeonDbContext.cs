@@ -11,6 +11,8 @@ public class DungeonDbContext(DbContextOptions<DungeonDbContext> options) : DbCo
 
     public virtual DbSet<OpenedChest> OpenedChests { get; set; }
 
+    public virtual DbSet<OutboxMessage> OutboxMessages { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Applique toutes les configurations d'entités automatiquement

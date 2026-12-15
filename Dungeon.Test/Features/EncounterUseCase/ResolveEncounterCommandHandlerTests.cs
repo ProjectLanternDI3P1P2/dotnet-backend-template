@@ -4,9 +4,11 @@ using Dungeon.Domain.Entities;
 using Dungeon.Domain.Enums;
 using Dungeon.Domain.Mobs;
 using Dungeon.Domain.Repositories;
+using Dungeon.Domain.Services;
 using Dungeon.Domain.ValueObjects;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
+using Leaderboard.Contracts.Collection.V1;
 using Moq;
 using Serilog.Core;
 
@@ -16,6 +18,7 @@ namespace Dungeon.Test.Features.EncounterUseCase;
 public sealed class ResolveEncounterCommandHandlerTests
 {
     private static readonly Guid HeroId = Guid.Parse("00000000-0000-0000-0000-00000000aaaa");
+    private static readonly Guid PlayerId = Guid.Parse("00000000-0000-0000-0000-00000000bbbb");
     private readonly Mock<IDungeonRunRepository> _repository = new();
     private readonly Mock<IDungeonProvider> _provider = new();
     private readonly ResolveEncounterCommandHandler _handler;
@@ -34,6 +37,7 @@ public sealed class ResolveEncounterCommandHandlerTests
         _handler = new ResolveEncounterCommandHandler(
             _repository.Object,
             _provider.Object,
+            Mock.Of<IClock>(clock => clock.UtcNow == DateTimeOffset.UnixEpoch),
             Logger.None
         );
     }
@@ -67,6 +71,77 @@ public sealed class ResolveEncounterCommandHandlerTests
 
         status.Should().Be("lost");
         run.Status.Should().Be(DungeonRunStatus.Lost);
+    }
+
+    [Fact]
+    public async Task Handle_Lost_PublishesTheEndOfTheRunForPlayer()
+    {
+        DungeonRun run = RunInContact(new Dictionary<Guid, Guid> { [HeroId] = PlayerId });
+        OutboxMessage? published = null;
+        _repository
+            .Setup(repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()))
+            .Callback<OutboxMessage>(message => published = message);
+
+        await _handler.Handle(
+            Command(run, run.OpenEncounter!, Guid.NewGuid(), EncounterOutcome.Lost),
+            TestContext.Current.CancellationToken
+        );
+
+        published.Should().NotBeNull();
+        published!.RoutingKey.Should().Be("dungeon.dungeon-run-ended.v1");
+        DungeonRunEnded ended = GameEventEnvelope.Parser.ParseFrom(published.Body).DungeonRunEnded;
+        ended.GameSessionId.Should().Be(run.GameSessionId.ToString("D"));
+        ended.Outcome.Should().Be(RunOutcome.Lost);
+        ended
+            .Participants.Should()
+            .ContainSingle(actor =>
+                actor.HeroId == HeroId.ToString("D") && actor.PlayerId == PlayerId.ToString("D")
+            );
+    }
+
+    [Fact]
+    public async Task Handle_LostAndReportedAgain_PublishesTheEndOnce()
+    {
+        DungeonRun run = RunInContact(new Dictionary<Guid, Guid> { [HeroId] = PlayerId });
+        ResolveEncounterCommand command = Command(
+            run,
+            run.OpenEncounter!,
+            Guid.NewGuid(),
+            EncounterOutcome.Lost
+        );
+
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        _repository.Verify(
+            repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()),
+            Times.Once
+        );
+    }
+
+    [Theory]
+    [InlineData(EncounterOutcome.Won)]
+    [InlineData(EncounterOutcome.Lost)]
+    public async Task Handle_RunStillActiveOrOwnersUnknown_PublishesNothing(
+        EncounterOutcome outcome
+    )
+    {
+        // Won keeps the run active; Lost without owners comes from an older Player client.
+        DungeonRun run = RunInContact(
+            outcome == EncounterOutcome.Won
+                ? new Dictionary<Guid, Guid> { [HeroId] = PlayerId }
+                : null
+        );
+
+        await _handler.Handle(
+            Command(run, run.OpenEncounter!, Guid.NewGuid(), outcome),
+            TestContext.Current.CancellationToken
+        );
+
+        _repository.Verify(
+            repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()),
+            Times.Never
+        );
     }
 
     [Theory]
@@ -127,14 +202,15 @@ public sealed class ResolveEncounterCommandHandlerTests
             outcome == EncounterOutcome.Won ? [.. encounter.MobElementIds] : []
         );
 
-    private DungeonRun RunInContact()
+    private DungeonRun RunInContact(IReadOnlyDictionary<Guid, Guid>? playerIdsByHero = null)
     {
         DungeonRun run = DungeonRun.Start(
             Guid.NewGuid(),
             Guid.NewGuid(),
             _dungeon,
             DateTimeOffset.UtcNow,
-            [HeroId]
+            [HeroId],
+            playerIdsByHero
         );
         run.MoveHero(
             Direction.East,

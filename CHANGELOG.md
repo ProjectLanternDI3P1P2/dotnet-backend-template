@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.7.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.1...v2.7.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** publish dungeon run starts for the first hero statistic ([7301291](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7301291f0cd997dd0b5c84aedc06d8efdcfbf6fa))
+* **dungeon:** publish the end of the runs for Player ([3780845](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/3780845a9a0143a3d6f8a3108496015aef096a5b))
+* **dungeon:** publish the end of the runs for Player ([e67ef05](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/e67ef051808081e320227acbb6f44d9aa0f1e7f7))
+
+
+### Fixed
+
+* **dungeon:** guard the outbox confirmation log ([92d3b15](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/92d3b15f0e1235eb784c5d7a39b8b977f28b33e3))
+
 ## [2.6.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.0...v2.6.1) (2026-12-14)
 
 

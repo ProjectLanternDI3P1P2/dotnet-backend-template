@@ -1,5 +1,6 @@
 using Dungeon.Application.Messaging;
 using Dungeon.Contracts.Events.V1;
+using Dungeon.Domain.Entities;
 using Google.Protobuf;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,29 +14,18 @@ public sealed class RabbitMqMessagePublisher(
     ILogger<RabbitMqMessagePublisher> logger
 ) : IMessagePublisher
 {
+    private static readonly TimeSpan PublishTimeout = TimeSpan.FromSeconds(15);
+
     public async Task PublishAsync(MessageEnvelope message, CancellationToken cancellationToken)
     {
         RabbitMqOptions settings = options.Value;
-        ConnectionFactory factory = new()
-        {
-            HostName = settings.HostName,
-            Port = settings.Port,
-            VirtualHost = settings.VirtualHost,
-            UserName = settings.UserName,
-            Password = settings.Password,
-        };
+        ConnectionFactory factory = CreateConnectionFactory(settings);
 
         await using IConnection connection = await factory.CreateConnectionAsync(cancellationToken);
         await using IChannel channel = await connection.CreateChannelAsync(
             cancellationToken: cancellationToken
         );
-        await channel.ExchangeDeclareAsync(
-            settings.ExchangeName,
-            ExchangeType.Topic,
-            durable: true,
-            autoDelete: false,
-            cancellationToken: cancellationToken
-        );
+        await DeclareExchangeAsync(channel, settings.ExchangeName, cancellationToken);
 
         MessageEnvelopeMessage envelope = new()
         {
@@ -63,4 +53,76 @@ public sealed class RabbitMqMessagePublisher(
             message.MessageId
         );
     }
+
+    public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(PublishTimeout);
+        CancellationToken publishToken = timeout.Token;
+
+        RabbitMqOptions settings = options.Value;
+        ConnectionFactory factory = CreateConnectionFactory(settings);
+        factory.AutomaticRecoveryEnabled = false;
+        factory.RequestedConnectionTimeout = PublishTimeout;
+        factory.HandshakeContinuationTimeout = PublishTimeout;
+        factory.ContinuationTimeout = PublishTimeout;
+
+        await using IConnection connection = await factory.CreateConnectionAsync(publishToken);
+        await using IChannel channel = await connection.CreateChannelAsync(
+            new CreateChannelOptions(
+                publisherConfirmationsEnabled: true,
+                publisherConfirmationTrackingEnabled: true
+            ),
+            cancellationToken: publishToken
+        );
+        await DeclareExchangeAsync(channel, settings.ExchangeName, publishToken);
+
+        string messageId = message.MessageId.ToString("D");
+        var properties = new BasicProperties
+        {
+            Persistent = true,
+            ContentType = "application/x-protobuf",
+            MessageId = messageId,
+        };
+        await channel.BasicPublishAsync(
+            settings.ExchangeName,
+            message.RoutingKey,
+            mandatory: true,
+            basicProperties: properties,
+            body: message.Body,
+            cancellationToken: publishToken
+        );
+
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Confirmed publication of {RoutingKey} with message {MessageId}",
+                message.RoutingKey,
+                messageId
+            );
+        }
+    }
+
+    private static ConnectionFactory CreateConnectionFactory(RabbitMqOptions settings) =>
+        new()
+        {
+            HostName = settings.HostName,
+            Port = settings.Port,
+            VirtualHost = settings.VirtualHost,
+            UserName = settings.UserName,
+            Password = settings.Password,
+        };
+
+    private static Task DeclareExchangeAsync(
+        IChannel channel,
+        string exchangeName,
+        CancellationToken cancellationToken
+    ) =>
+        channel.ExchangeDeclareAsync(
+            exchangeName,
+            ExchangeType.Topic,
+            durable: true,
+            autoDelete: false,
+            cancellationToken: cancellationToken
+        );
 }

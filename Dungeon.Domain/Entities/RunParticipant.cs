@@ -11,20 +11,23 @@ public sealed class RunParticipant
 
     public Guid HeroId { get; private set; }
 
+    /// <summary>The player who owns the hero, when Player supplied it; null for older runs.</summary>
+    public Guid? PlayerId { get; private set; }
+
     /// <summary>Null until the first fight: full, as Player says.</summary>
     public int? CurrentHp { get; private set; }
 
     /// <summary>Null until the first fight: full, as Player says.</summary>
     public int? CurrentMana { get; private set; }
 
-    internal static RunParticipant Join(Guid heroId)
+    internal static RunParticipant Join(Guid heroId, Guid? playerId = null)
     {
         if (heroId == Guid.Empty)
         {
             throw new ArgumentException("A participant needs a hero id.", nameof(heroId));
         }
 
-        return new RunParticipant { HeroId = heroId };
+        return new RunParticipant { HeroId = heroId, PlayerId = playerId };
     }
 
     internal void Keep(int currentHp, int currentMana)
