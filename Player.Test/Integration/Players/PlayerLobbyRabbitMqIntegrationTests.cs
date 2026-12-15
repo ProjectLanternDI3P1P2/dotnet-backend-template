@@ -1,5 +1,7 @@
 using System.Globalization;
 using FluentAssertions;
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Contracts.Collection.V1;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,9 @@ using Player.Application;
 using Player.Application.Features.GameSessionUseCase;
 using Player.Application.Features.GameSessionUseCase.CreateSoloLobby;
 using Player.Domain.Entities;
+using Player.Domain.Enums;
 using Player.Infrastructure;
+using Player.Infrastructure.Messaging;
 using Player.Infrastructure.Persistence;
 using RabbitMQ.Client;
 
@@ -162,6 +166,217 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
                 exchange,
                 cancellationToken: TestContext.Current.CancellationToken
             );
+        }
+    }
+
+    [Fact]
+    public async Task DungeonRunEnded_ForTheRunOfAnActiveSession_ClosesTheSessionAndReleasesTheHero()
+    {
+        string host = Environment.GetEnvironmentVariable("PLAYER_TEST_RABBITMQ_HOST") ?? "";
+        Assert.SkipWhen(
+            string.IsNullOrWhiteSpace(host),
+            "Set PLAYER_TEST_RABBITMQ_HOST to use a test broker."
+        );
+        string port = Environment.GetEnvironmentVariable("PLAYER_TEST_RABBITMQ_PORT") ?? "5672";
+        string user = Environment.GetEnvironmentVariable("PLAYER_TEST_RABBITMQ_USER") ?? "guest";
+        string password =
+            Environment.GetEnvironmentVariable("PLAYER_TEST_RABBITMQ_PASSWORD") ?? "guest";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        CancellationToken cancellationToken = timeout.Token;
+
+        var clientFactory = new ConnectionFactory
+        {
+            HostName = host,
+            Port = int.Parse(port, CultureInfo.InvariantCulture),
+            UserName = user,
+            Password = password,
+            AutomaticRecoveryEnabled = false,
+        };
+        await using IConnection connection = await clientFactory.CreateConnectionAsync(
+            cancellationToken
+        );
+        await using IChannel channel = await connection.CreateChannelAsync(
+            cancellationToken: cancellationToken
+        );
+        string exchange = $"dungeon.events.{Guid.NewGuid():N}";
+        string queue = $"player.dungeon-run-ended.{Guid.NewGuid():N}";
+        await channel.ExchangeDeclareAsync(
+            exchange,
+            ExchangeType.Topic,
+            durable: true,
+            cancellationToken: cancellationToken
+        );
+
+        try
+        {
+            await using var database = await TestDatabase.CreateAsync(
+                $"player_test_run_ended_{Guid.NewGuid():N}"
+            );
+            HostApplicationBuilder builder = Host.CreateApplicationBuilder();
+            builder.Configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = database.ConnectionString,
+                    ["RabbitMq:Enabled"] = "true",
+                    ["RabbitMq:HostName"] = host,
+                    ["RabbitMq:Port"] = port,
+                    ["RabbitMq:UserName"] = user,
+                    ["RabbitMq:Password"] = password,
+                    ["RabbitMq:ExchangeName"] = $"player.events.{Guid.NewGuid():N}",
+                    ["RabbitMq:DungeonExchangeName"] = exchange,
+                    ["RabbitMq:DungeonRunEndedQueueName"] = queue,
+                }
+            );
+            builder
+                .Services.AddInfrastructureServices(builder.Configuration)
+                .AddApplicationServices();
+            builder.Services.AddSingleton<Serilog.ILogger>(_ =>
+                new Serilog.LoggerConfiguration().CreateLogger()
+            );
+            using IHost player = builder.Build();
+            await player.StartAsync(cancellationToken);
+            Guid heroId = Guid.NewGuid();
+            GameSessionSnapshot lobby = await CreateLobbyAsync(
+                player.Services,
+                new CreateSoloLobbyCommand(Guid.NewGuid(), heroId, null, Guid.NewGuid()),
+                cancellationToken
+            );
+            Guid runId = Guid.NewGuid();
+            await StartRunAsync(player.Services, lobby.SessionId, runId, cancellationToken);
+
+            await WaitForConsumerAsync(connection, queue, cancellationToken);
+            await channel.BasicPublishAsync(
+                exchange,
+                DungeonRunEndedConsumer.RoutingKey,
+                RunEnded(lobby.SessionId, runId, heroId).ToByteArray(),
+                cancellationToken
+            );
+
+            GameSession closed = await WaitForSessionAsync(
+                player.Services,
+                lobby.SessionId,
+                session => session.EndedAt is not null,
+                cancellationToken
+            );
+            closed.Status.Should().Be(GameSessionStatus.Failed);
+            closed.TerminationReason.Should().Be("Defeat");
+            closed
+                .Members.Should()
+                .OnlyContain(member => member.MemberStatus == GameSessionMemberStatus.Left);
+            await player.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            await channel.QueueDeleteAsync(
+                queue,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+            await channel.ExchangeDeleteAsync(
+                exchange,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+        }
+    }
+
+    /// <summary>Player consumes once its queue is declared and bound.</summary>
+    private static async Task WaitForConsumerAsync(
+        IConnection connection,
+        string queue,
+        CancellationToken cancellationToken
+    )
+    {
+        while (true)
+        {
+            // A passive declaration of a missing queue closes its channel: probe on a new one.
+            await using IChannel probe = await connection.CreateChannelAsync(
+                cancellationToken: cancellationToken
+            );
+            try
+            {
+                QueueDeclareOk declared = await probe.QueueDeclarePassiveAsync(
+                    queue,
+                    cancellationToken
+                );
+                if (declared.ConsumerCount > 0)
+                    return;
+            }
+            catch (RabbitMQ.Client.Exceptions.OperationInterruptedException) { }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
+    }
+
+    private static GameEventEnvelope RunEnded(Guid sessionId, Guid runId, Guid heroId) =>
+        new()
+        {
+            EnvelopeVersion = 1,
+            MessageId = Guid.NewGuid().ToString("D"),
+            TransactionId = runId.ToString("D"),
+            ProducerSquad = ProducerSquad.Dungeon,
+            EventType = "dungeon.dungeon-run-ended",
+            EventVersion = 1,
+            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            DungeonRunEnded = new DungeonRunEnded
+            {
+                DungeonId = runId.ToString("D"),
+                GameSessionId = sessionId.ToString("D"),
+                Outcome = RunOutcome.Lost,
+                FinalFloorNumber = 1,
+                Participants =
+                {
+                    new Actor
+                    {
+                        HeroId = heroId.ToString("D"),
+                        PlayerId = Guid.NewGuid().ToString("D"),
+                    },
+                },
+            },
+        };
+
+    /// <summary>What StartSession stores once Dungeon has created the run.</summary>
+    private static async Task StartRunAsync(
+        IServiceProvider services,
+        Guid sessionId,
+        Guid runId,
+        CancellationToken cancellationToken
+    )
+    {
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<PlayerDbContext>();
+        GameSession session = await database.GameSessions.SingleAsync(
+            candidate => candidate.Id == sessionId,
+            cancellationToken
+        );
+        session.Status = GameSessionStatus.Active;
+        session.DungeonRunId = runId;
+        session.StartedAt = DateTimeOffset.UtcNow;
+        await database.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task<GameSession> WaitForSessionAsync(
+        IServiceProvider services,
+        Guid sessionId,
+        Func<GameSession, bool> condition,
+        CancellationToken cancellationToken
+    )
+    {
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<PlayerDbContext>();
+        while (true)
+        {
+            GameSession session = await database
+                .GameSessions.AsNoTracking()
+                .Include(candidate => candidate.Members)
+                .SingleAsync(candidate => candidate.Id == sessionId, cancellationToken);
+            if (condition(session))
+            {
+                return session;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
         }
     }
 
