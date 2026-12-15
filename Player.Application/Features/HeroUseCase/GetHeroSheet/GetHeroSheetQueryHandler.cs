@@ -50,7 +50,8 @@ public sealed class GetHeroSheetQueryHandler(IHeroRepository repository)
                     skill.Skill.TargetingType
                 ))
                 .ToList(),
-            HeroAppearance.From(hero)
+            HeroAppearance.From(hero),
+            hero.DungeonLevel
         );
     }
 }

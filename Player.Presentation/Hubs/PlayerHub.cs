@@ -113,7 +113,8 @@ public sealed record SessionStateChanged(
     Guid? DungeonRunId,
     string? DungeonSeed,
     string? FailureReason,
-    bool AlreadyExists
+    bool AlreadyExists,
+    int? DungeonLevel = null
 )
 {
     public static SessionStateChanged From(GameSessionSnapshot session) =>
@@ -126,6 +127,7 @@ public sealed record SessionStateChanged(
             session.DungeonRunId,
             session.DungeonSeed,
             session.FailureReason,
-            session.AlreadyExists
+            session.AlreadyExists,
+            session.DungeonLevel
         );
 }

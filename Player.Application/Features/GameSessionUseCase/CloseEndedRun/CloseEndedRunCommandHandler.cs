@@ -1,5 +1,6 @@
 using Leaderboard.Contracts.Collection.V1;
 using MediatR;
+using Player.Application.Ports;
 using Player.Domain.Entities;
 using Player.Domain.Enums;
 using Player.Domain.Repositories;
@@ -20,7 +21,11 @@ public sealed class CloseEndedRunCommandHandler(IGameSessionRepository repositor
             request.GameSessionId,
             cancellationToken
         );
-        if (session is null || session.DungeonRunId != request.DungeonRunId)
+        if (
+            session is null
+            || session.DungeonRunId != request.DungeonRunId
+            || session.EndedAt is not null
+        )
             return;
 
         (GameSessionStatus status, string cause) = request.Outcome switch
@@ -35,6 +40,7 @@ public sealed class CloseEndedRunCommandHandler(IGameSessionRepository repositor
             ),
         };
 
+        RecordProgression(session, request);
         GameSessionTermination.Close(
             repository,
             session,
@@ -43,5 +49,38 @@ public sealed class CloseEndedRunCommandHandler(IGameSessionRepository repositor
             actor: "dungeon",
             clock.UtcNow
         );
+    }
+
+    private static void RecordProgression(GameSession session, CloseEndedRunCommand request)
+    {
+        // Old sessions have no reliable snapshot of the dungeon level or starting roster.
+        if (session.ProgressionRecorded || session.DungeonLevel is null)
+            return;
+
+        bool won = request.Outcome == RunOutcome.Won && request.FinalFloorNumber == 4;
+        foreach (
+            GameSessionMember member in session.Members.Where(m =>
+                m.DungeonRunId == request.DungeonRunId
+            )
+        )
+        {
+            // Dungeon reports the survivors. A departure after the boss died, but
+            // before this delivery, must not take their victory away.
+            bool present = member.IsPresent || member.LeftAt >= request.OccurredAt;
+            bool eligible =
+                won
+                && present
+                && request.Participants.Contains(
+                    new DungeonParticipant(member.HeroId, member.Hero.PlayerId)
+                );
+            if (eligible)
+                member.Hero.DungeonLevel = checked(member.Hero.DungeonLevel + 1);
+
+            // A departed hero may already have progressed in a different session.
+            member.DungeonLevelAfter = eligible
+                ? member.Hero.DungeonLevel
+                : member.DungeonLevelAtStart;
+        }
+        session.ProgressionRecorded = true;
     }
 }

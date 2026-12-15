@@ -173,7 +173,8 @@ public sealed class CreateHeroCommandHandler(IHeroRepository repository, IClock 
             hero.CreatedAt,
             hero.HeroSkills.Where(x => x.IsActive).Select(x => x.SkillCode).ToList(),
             alreadyExists,
-            HeroAppearance.From(hero)
+            HeroAppearance.From(hero),
+            hero.DungeonLevel
         );
 
     private static string NormalizeName(string name)

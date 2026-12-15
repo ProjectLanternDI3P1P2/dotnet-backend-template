@@ -16,6 +16,7 @@ public sealed class DungeonGrpcClient(
         Guid commandId,
         Guid sessionId,
         IReadOnlyList<DungeonParticipant> participants,
+        int dungeonLevel,
         string? seed,
         CancellationToken cancellationToken
     )
@@ -24,6 +25,7 @@ public sealed class DungeonGrpcClient(
         {
             CommandId = commandId.ToString(),
             GameSessionId = sessionId.ToString(),
+            DungeonLevel = dungeonLevel,
             Seed = seed ?? string.Empty,
         };
         request.Participants.Add(
@@ -44,7 +46,13 @@ public sealed class DungeonGrpcClient(
                 )
             );
 
-            return new DungeonRun(Guid.Parse(response.RunId), response.Seed);
+            // An older Dungeon always plays level one. For a retry, trust the
+            // persisted run level returned by Dungeon, even if the request changed.
+            return new DungeonRun(
+                Guid.Parse(response.RunId),
+                response.Seed,
+                response.HasDungeonLevel ? response.DungeonLevel : 1
+            );
         }
         catch (RpcException exception) when (exception.StatusCode == StatusCode.DeadlineExceeded)
         {
