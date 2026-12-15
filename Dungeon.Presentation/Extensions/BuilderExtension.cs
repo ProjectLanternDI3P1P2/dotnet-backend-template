@@ -1,11 +1,11 @@
 using System.IO.Compression;
 using Dungeon.Presentation.Extensions.LogExtension;
 using Dungeon.Presentation.Grpc.Interceptors;
-using Dungeon.Presentation.Hubs;
 using Dungeon.Presentation.Middleware;
 using Microsoft.AspNetCore.ResponseCompression;
 using Serilog;
 using Serilog.Templates;
+using StackExchange.Redis;
 
 namespace Dungeon.Presentation.Extensions;
 
@@ -82,9 +82,18 @@ public static class BuilderExtension
             options.Interceptors.Add<CorrelationIdInterceptor>();
             options.Interceptors.Add<GrpcExceptionInterceptor>();
         });
-        builder.Services.AddSignalR();
-        builder.Services.AddMemoryCache();
-        builder.Services.AddSingleton<HubCommandCache>();
+        var signalR = builder.Services.AddSignalR();
+        string? redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            signalR.AddStackExchangeRedis(
+                redisConnectionString,
+                options =>
+                    options.Configuration.ChannelPrefix = RedisChannel.Literal(
+                        "lantern:dungeon:signalr"
+                    )
+            );
+        }
 
         ConfigureLogger(builder);
 
@@ -94,6 +103,19 @@ public static class BuilderExtension
         builder.Services.AddHttpClient();
 
         return builder;
+    }
+
+    public static void EnsureRedisBackplaneConfigured(this WebApplication app)
+    {
+        if (
+            app.Environment.IsProduction()
+            && string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Redis"))
+        )
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:Redis is required in Production for the SignalR backplane."
+            );
+        }
     }
 
     private static void ConfigureLogger(WebApplicationBuilder builder)

@@ -10,6 +10,7 @@ public class SpawnMobValidator : AbstractValidator<SpawnMobCommand>
     public SpawnMobValidator()
     {
         RuleFor(command => command.RunId).NotEmpty().WithMessage("RunId is required.");
+        RuleFor(command => command.CommandId).NotEmpty().WithMessage("CommandId is required.");
 
         RuleFor(command => command.Kind)
             .Must(kind => DungeonContract.TryParseEnemyKind(kind, out _))
