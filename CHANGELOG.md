@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.0](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.7.0...v1.8.0) (2026-12-15)
+
+
+### Added
+
+* **signalr:** distribute hub messages through Redis ([ad1b4f4](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/ad1b4f4e9d860f7c42e201af3fbd595ff6eedcfc))
+* **signalr:** distribute hub messages through Redis ([d1dae21](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/d1dae21d0a9869c307b36a0bc96e2f543dbca181))
+
 ## [1.7.0](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.6.2...v1.7.0) (2026-12-15)
 
 
