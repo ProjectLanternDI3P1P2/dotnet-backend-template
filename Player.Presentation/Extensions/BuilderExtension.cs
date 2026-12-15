@@ -8,6 +8,7 @@ using Player.Presentation.Hubs.Filters;
 using Player.Presentation.Middleware;
 using Serilog;
 using Serilog.Templates;
+using StackExchange.Redis;
 
 namespace Player.Presentation.Extensions;
 
@@ -50,7 +51,18 @@ public static class BuilderExtension
         >();
         // Gameplay is a Hub concern. REST controllers remain reserved for
         // non-gameplay resources (ADR-GLOB-001 and ADR 0018).
-        builder.Services.AddSignalR(options => options.AddFilter<SignalRCommandExceptionFilter>());
+        var signalR = builder.Services.AddSignalR(options => options.AddFilter<SignalRCommandExceptionFilter>());
+        string? redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            signalR.AddStackExchangeRedis(
+                redisConnectionString,
+                options =>
+                    options.Configuration.ChannelPrefix = RedisChannel.Literal(
+                        "lantern:player:signalr"
+                    )
+            );
+        }
         builder.Services.AddGrpc(options =>
         {
             options.Interceptors.Add<CorrelationIdInterceptor>();
@@ -67,6 +79,19 @@ public static class BuilderExtension
         builder.Services.AddHttpClient();
 
         return builder;
+    }
+
+    public static void EnsureRedisBackplaneConfigured(this WebApplication app)
+    {
+        if (
+            app.Environment.IsProduction()
+            && string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Redis"))
+        )
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:Redis is required in Production for the SignalR backplane."
+            );
+        }
     }
 
     private static void ConfigureLogger(WebApplicationBuilder builder)
