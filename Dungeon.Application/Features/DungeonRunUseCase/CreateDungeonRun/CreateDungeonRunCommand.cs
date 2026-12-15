@@ -10,10 +10,12 @@ namespace Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
 /// <param name="Seed">Null for a new dungeon; an existing seed to replay a shared adventure.</param>
 /// <param name="HeroIds">The heroes of the party; empty for a run started without Player (dev, sandbox).</param>
 /// <param name="PlayerIdsByHero">The Player-owned identity of each hero's owner, when supplied.</param>
+/// <param name="DungeonLevel">The party maximum, independent of seed and floor.</param>
 public record CreateDungeonRunCommand(
     Guid RunId,
     Guid GameSessionId,
     string? Seed,
     IReadOnlyList<Guid>? HeroIds = null,
-    IReadOnlyDictionary<Guid, Guid>? PlayerIdsByHero = null
+    IReadOnlyDictionary<Guid, Guid>? PlayerIdsByHero = null,
+    int DungeonLevel = 1
 ) : ICommand;

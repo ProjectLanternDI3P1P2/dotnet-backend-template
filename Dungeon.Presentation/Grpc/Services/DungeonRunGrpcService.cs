@@ -41,7 +41,14 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
 
         // The command id doubles as the id of a new run: a retry is idempotent.
         await mediator.Send(
-            new CreateDungeonRunCommand(commandId, gameSessionId, seed, heroIds, playerIdsByHero),
+            new CreateDungeonRunCommand(
+                commandId,
+                gameSessionId,
+                seed,
+                heroIds,
+                playerIdsByHero,
+                request.HasDungeonLevel ? request.DungeonLevel : 1
+            ),
             context.CancellationToken
         );
         // Read back by game session: a session started earlier keeps its first run.
@@ -57,7 +64,12 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
             run.Seed
         );
 
-        return new CreateDungeonRunResponse { RunId = run.Id.ToString(), Seed = run.Seed };
+        return new CreateDungeonRunResponse
+        {
+            RunId = run.Id.ToString(),
+            Seed = run.Seed,
+            DungeonLevel = run.DungeonLevel,
+        };
     }
 
     private static Guid ParseUuid(string value, string field)

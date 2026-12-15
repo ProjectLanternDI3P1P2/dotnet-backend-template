@@ -202,6 +202,33 @@ the outbox worker sends the stored `Leaderboard.Contracts` Protobuf envelope to
 pending until RabbitMQ confirms routing. Retries reuse the message ID and body so
 Leaderboard can deduplicate redeliveries. The first floor is reported as 1.
 
+### Combat XP and the fourth boss
+
+Player supplies the party maximum in `CreateDungeonRun.dungeon_level`.
+The migration `AddRunDungeonLevel` defaults existing rows to 1. The stored
+level survives retries, floor changes and combat replays. Reusing the seed
+for a new party reuses the map and takes that party's own level. Runs with
+owner IDs require four floors and use Combat even when the sandbox is in
+`Stub` mode. The REST boss shortcut is unavailable for those runs.
+
+The first accepted combat report atomically settles the encounter and writes
+one [CombatResolved](Dungeon.Contracts/Protos/combat_resolved_v1.proto) to the
+outbox. Reward consumes `dungeon.combat-resolved.v1` on the separate
+`dungeon.progression` topic exchange (`RabbitMq:ProgressionExchangeName`).
+Provision its durable queue and binding before enabling publication.
+The event includes all reported heroes, including fallen ones. Progression
+checks presence at the original combat end time. The XP flow is independent
+of monster count, loot and the later outcome of the run.
+
+Defeating the fourth boss also writes `dungeon.dungeon-run-ended.v1` to the
+same outbox for `dungeon.events`. For a victory, its participants are the
+heroes still standing after that fight. Player checks who was present at
+that instant before granting personal dungeon progress. A knockout is
+revived to one HP only if the adventure continues. Both events use the
+same combat end timestamp, with acceptance time as a fallback for older
+versions of Combat. Anonymous runs lack the ownership data needed for
+progression and continue to skip these publications.
+
 ## Branching flow
 
 ```text

@@ -25,7 +25,7 @@ public sealed class ResolveEncounterCommandHandler(
     {
         DungeonRun run = await repository.GetRequiredAsync(request.RunId, cancellationToken);
         DungeonRunStatus statusBefore = run.Status;
-        run.ResolveEncounter(
+        RunEncounter? resolved = run.ResolveEncounter(
             request.EncounterId,
             request.CombatId,
             request.Outcome,
@@ -33,7 +33,16 @@ public sealed class ResolveEncounterCommandHandler(
             request.DefeatedElementIds,
             dungeonProvider.Get(run)
         );
-        if (DungeonRunEndedMessage.WhenEnded(statusBefore, run, clock.UtcNow) is { } ended)
+        if (resolved is null)
+            return DungeonContract.Name(run.Status);
+
+        DateTimeOffset resolvedAt = request.EndedAt ?? clock.UtcNow;
+        if (CombatResolvedMessage.Create(run, resolved, request, resolvedAt) is { } combat)
+            repository.AddOutboxMessage(combat);
+        if (
+            DungeonRunEndedMessage.WhenEnded(statusBefore, run, resolvedAt, request.Heroes) is
+            { } ended
+        )
             repository.AddOutboxMessage(ended);
 
         logger.Information(

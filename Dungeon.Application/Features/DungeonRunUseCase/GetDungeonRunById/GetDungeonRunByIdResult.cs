@@ -1,6 +1,5 @@
 using Dungeon.Application.Models;
 using Dungeon.Domain.Entities;
-using Dungeon.Domain.Enums;
 using Dungeon.Domain.ValueObjects;
 
 namespace Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
@@ -12,6 +11,7 @@ public sealed class GetDungeonRunByIdResult
     public string Seed { get; init; } = string.Empty;
     public int GeneratorVersion { get; init; }
     public string Status { get; init; } = string.Empty;
+    public int DungeonLevel { get; init; }
     public int FloorCount { get; init; }
     public int CurrentFloor { get; init; }
     public PositionResult Hero { get; init; } = new(0, 0);
@@ -76,6 +76,7 @@ public sealed class GetDungeonRunByIdResult
             Seed = run.Seed.ToString(),
             GeneratorVersion = run.GeneratorVersion,
             Status = DungeonContract.Name(run.Status),
+            DungeonLevel = run.DungeonLevel,
             FloorCount = run.FloorCount,
             CurrentFloor = run.CurrentFloor,
             Hero = PositionResult.From(run.HeroPosition),
@@ -103,8 +104,7 @@ public sealed class GetDungeonRunByIdResult
                 ? EncounterResult.From(encounter)
                 : null,
             Heroes = [.. run.Participants.Select(HeroStateResult.From)],
-            CombatEnabled =
-                encounterRules is { Mode: EncounterMode.Combat } && run.Participants.Count > 0,
+            CombatEnabled = run.CombatRules(encounterRules) is not null,
         };
     }
 }

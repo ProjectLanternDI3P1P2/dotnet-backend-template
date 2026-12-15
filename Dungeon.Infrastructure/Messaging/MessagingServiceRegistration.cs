@@ -47,10 +47,11 @@ public static class MessagingServiceRegistration
         if (
             string.IsNullOrWhiteSpace(options.HostName)
             || string.IsNullOrWhiteSpace(options.ExchangeName)
+            || string.IsNullOrWhiteSpace(options.ProgressionExchangeName)
         )
         {
             throw new InvalidOperationException(
-                "RabbitMq:HostName and RabbitMq:ExchangeName are required."
+                "RabbitMq:HostName, RabbitMq:ExchangeName and RabbitMq:ProgressionExchangeName are required."
             );
         }
     }
