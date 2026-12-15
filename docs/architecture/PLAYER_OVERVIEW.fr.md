@@ -111,6 +111,25 @@ Création -> Lobby -> Démarrage -> DungeonRun -> Fin -> Fermeture
 
 Au démarrage, le créateur lance la session et Player appelle `CreateDungeonRun` sur Dungeon. Cet appel est idempotent : un retry réseau de la même commande ne doit pas créer un second donjon.
 
+### États de la session
+
+| État | Signification | Terminal |
+|---|---|---|
+| `Lobby` | Préparation : les héros sont choisis, pas encore de donjon | non |
+| `Pending` | Démarrage demandé, le `DungeonRun` est en cours de création | non |
+| `Active` | Le run est en cours de jeu | non |
+| `Paused` | Le run est suspendu et peut reprendre | non |
+| `Completed` | Le donjon a été gagné | oui |
+| `Defeated` | Les héros ont été vaincus | oui |
+| `Abandoned` | Les joueurs ont quitté la session | oui |
+| `Failed` | La session s'est terminée sur une défaillance technique | oui |
+
+Les transitions autorisées sont dans `GameSessionStatusExtensions.CanTransitionTo` : `Lobby` -> `Pending` / `Active` / `Abandoned`, `Pending` -> `Active` / `Abandoned` / `Failed`, `Active` -> `Paused` / `Completed` / `Defeated` / `Abandoned` / `Failed`, `Paused` -> `Active` / `Abandoned` / `Failed`. Tout autre changement est refusé par une `InvalidSessionTransitionException` (409). Chaque changement accepté passe par `GameSessionTransitions.Apply` et est enregistré comme `GameSessionTransition` (source, cible, cause, acteur, date).
+
+Une session terminale ne revient jamais par une transition normale. `GameSessionRepair.ReopenAsync` est la seule réparation explicite qui la rouvre en `Active` ; elle refuse si un héros est supprimé ou engagé dans une autre session ouverte, et elle est tracée comme n'importe quelle transition.
+
+Un participant lit l'état via `GetSessionSnapshot` : état, héros, référence du donjon, `CreatedAt`, `StartedAt`, `LastActiveAt`, `EndedAt` et, pour un état terminal, la raison (`FailureReason`).
+
 ## 7. Communication entre Player et Dungeon
 
 Deux mécanismes sont utilisés selon le sens de communication.

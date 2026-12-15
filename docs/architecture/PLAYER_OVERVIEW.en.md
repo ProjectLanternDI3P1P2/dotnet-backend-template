@@ -98,6 +98,25 @@ Creation -> Lobby -> Start -> DungeonRun -> End -> Close
 
 At start, the creator starts the session and Player calls `CreateDungeonRun` on Dungeon. The call is idempotent: retrying the same network command must not create a second dungeon.
 
+### Session states
+
+| State | Meaning | Terminal |
+|---|---|---|
+| `Lobby` | Preparation: heroes are chosen, no dungeon yet | no |
+| `Pending` | Start requested, the dungeon run is being created | no |
+| `Active` | The run is being played | no |
+| `Paused` | The run is suspended and can resume | no |
+| `Completed` | The dungeon was won | yes |
+| `Defeated` | The heroes were defeated | yes |
+| `Abandoned` | The players left the session | yes |
+| `Failed` | The session ended on a technical failure | yes |
+
+The allowed transitions live in `GameSessionStatusExtensions.CanTransitionTo`: `Lobby` -> `Pending` / `Active` / `Abandoned`, `Pending` -> `Active` / `Abandoned` / `Failed`, `Active` -> `Paused` / `Completed` / `Defeated` / `Abandoned` / `Failed`, `Paused` -> `Active` / `Abandoned` / `Failed`. Any other move is refused with `InvalidSessionTransitionException` (409). Every accepted change goes through `GameSessionTransitions.Apply` and is recorded as a `GameSessionTransition` (source, target, cause, actor, date).
+
+A terminal session never comes back through a normal transition. `GameSessionRepair.ReopenAsync` is the only explicit repair that reopens it as `Active`; it refuses when a hero was deleted or is engaged in another open session, and it is recorded like any other transition.
+
+A participant reads the state through `GetSessionSnapshot`: state, heroes, dungeon reference, `CreatedAt`, `StartedAt`, `LastActiveAt`, `EndedAt` and, for a terminal state, the reason (`FailureReason`).
+
 ## 7. Player and Dungeon communication
 
 Player calls Dungeon synchronously through gRPC to create or abandon a run:
