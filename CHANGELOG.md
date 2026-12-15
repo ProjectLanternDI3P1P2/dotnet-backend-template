@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.1...v2.9.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** persist run levels and publish accepted combat results ([944b10b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/944b10bf581c8a149b7d7557b5aaead5c079eb63))
+
 ## [2.8.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.0...v2.8.1) (2026-12-15)
 
 
