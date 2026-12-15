@@ -9,7 +9,8 @@ public sealed record HeroSheet(
     HeroAttributes Attributes,
     int MaximumHealth,
     IReadOnlyList<HeroAbility> Abilities,
-    HeroAppearance Appearance
+    HeroAppearance Appearance,
+    int DungeonLevel = 1
 );
 
 public sealed record HeroAttributes(int Strength, int Endurance, int Agility, int Intelligence);

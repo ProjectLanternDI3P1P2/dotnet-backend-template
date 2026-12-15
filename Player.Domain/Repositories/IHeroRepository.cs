@@ -10,6 +10,10 @@ public interface IHeroRepository
         Guid playerId,
         CancellationToken cancellationToken
     );
+    Task<IReadOnlyList<HeroRankingProfile>> ListRankingProfilesAsync(
+        IReadOnlyCollection<Guid> heroIds,
+        CancellationToken cancellationToken
+    );
     Task<Guid?> GetSelectedHeroIdAsync(Guid playerId, CancellationToken cancellationToken);
     Task<IdempotencyKey?> GetIdempotencyKeyAsync(Guid key, CancellationToken cancellationToken);
     Task<Hero?> GetHeroByIdAsync(Guid heroId, CancellationToken cancellationToken);

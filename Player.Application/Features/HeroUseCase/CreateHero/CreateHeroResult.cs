@@ -9,5 +9,6 @@ public sealed record CreateHeroResult(
     DateTimeOffset CreatedAt,
     IReadOnlyList<string> UnlockedSkillCodes,
     bool AlreadyExists,
-    HeroAppearance Appearance
+    HeroAppearance Appearance,
+    int DungeonLevel = 1
 );

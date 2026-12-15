@@ -98,6 +98,7 @@ public sealed class GameSessionHandlersTests
                     It.Is<IReadOnlyList<DungeonParticipant>>(party =>
                         party.Single() == new DungeonParticipant(heroId, playerId)
                     ),
+                    1,
                     "0KX4-M2T9-QZ7PA",
                     It.IsAny<CancellationToken>()
                 )
@@ -132,6 +133,7 @@ public sealed class GameSessionHandlersTests
                     It.IsAny<Guid>(),
                     sessionId,
                     It.IsAny<IReadOnlyList<DungeonParticipant>>(),
+                    1,
                     "0KX4-M2T9-QZ7PA",
                     It.IsAny<CancellationToken>()
                 ),
@@ -182,6 +184,7 @@ public sealed class GameSessionHandlersTests
                     It.IsAny<Guid>(),
                     sessionId,
                     It.IsAny<IReadOnlyList<DungeonParticipant>>(),
+                    It.IsAny<int>(),
                     It.IsAny<string?>(),
                     It.IsAny<CancellationToken>()
                 )

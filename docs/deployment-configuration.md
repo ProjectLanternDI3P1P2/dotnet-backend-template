@@ -29,20 +29,51 @@ Paramètres communs : `RabbitMq__Enabled`, `RabbitMq__HostName`,
 `RabbitMq__Password`, `RabbitMq__ExchangeName`.
 Exchange de ce service : `player.events`.
 
-File réservée : `player.events.v1`.
-Les futurs consommateurs lisent `RabbitMq__QueueName`,
-`RabbitMq__PrefetchCount=16`, `RabbitMq__DeadLetterExchangeName=lantern.dead-letter`,
-`RabbitMq__DeadLetterQueueName=player.events.v1.dead` et les bindings indexés
-`RabbitMq__Subscriptions__N__ExchangeName` / `RabbitMq__Subscriptions__N__RoutingKey` :
+Les consommateurs actifs quand `RabbitMq__Enabled=true` acquittent chaque livraison
+après validation du message et commit de la transaction PostgreSQL.
 
-| N | Exchange | Routing key |
-| --- | --- | --- |
-| 0 | `dungeon.events` | `dungeon.dungeon-run-ended.v1` |
+| File par défaut | Option | Exchange | Routing key |
+| --- | --- | --- | --- |
+| `player.dungeon-run-ended` | `RabbitMq__DungeonRunEndedQueueName` | `dungeon.events` | `dungeon.dungeon-run-ended.v1` |
+| `player.level-up` | `RabbitMq__LevelUpQueueName` | `progression.events` | `progression.level-up.v1` |
 
-Le broker prépare ces files et bindings. Les futurs consommateurs doivent utiliser
-les acquittements manuels après traitement et dédupliquer les messages. La politique
-locale des files quorum limite les redélivrances à 5, puis dead-letter ; les messages
-expirent après 7 jours. La DLQ conserve les messages sans expiration automatique.
+Player déclare la file de fin de run et sa liaison. GitOps provisionne la file de
+passage de niveau et son binding avant le démarrage du producteur Progression.
+Player a besoin du droit de lecture sur cette file.
+
+## Progression par héros
+
+Appliquer la migration `HeroDungeonProgression` et déployer Dungeon avec le contrat
+`Dungeon.Contracts` 9 avant Player. La version 9 est publiée par le workflow
+`contracts-v9.0.0` du dépôt Dungeon. Pour tester avant publication, empaqueter la
+branche Dungeon avec `dotnet pack Dungeon.Contracts -p:PackageVersion=9.0.0` et
+utiliser ce package dans la source NuGet locale.
+
+- Le niveau personnel `hero.dungeon_level` commence à 1. Les champs historiques de
+  New Game Plus du compte et de la file de matchmaking restent inchangés. Le
+  démarrage contrôle les héros actifs du groupe, refuse un écart supérieur à deux
+  et transmet le maximum au service Dungeon. En cas de rejeu, la réponse gRPC
+  indique le niveau déjà fixé. Une ancienne réponse sans niveau vaut 1.
+- Le niveau joué et l'issue sont conservés sur `game_session`. Chaque membre du
+  groupe initial a une ligne `game_session_member` unique par run et héros avec
+  `dungeon_level_at_start` et `dungeon_level_after`. La clôture et la progression
+  sont atomiques. Seuls les survivants du quatrième boss signalés par Dungeon
+  encore présents à l'instant de la victoire gagnent un niveau de donjon.
+  Les anciennes sessions sans niveau figé se ferment sans rattrapage.
+- Le champ `dungeonLevel` est disponible dans la liste des héros, leur fiche et
+  les événements de session. Sur la session, il indique le niveau du run.
+  Sur chaque héros, il indique son niveau personnel de donjon.
+- Le niveau de combat `hero.level` augmente sur réception d'un événement
+  `progression.level-up.v1` validé pour le héros et son propriétaire. Les rediffusions
+  et les niveaux inférieurs sont sans effet. Le prochain snapshot Combat et le
+  profil lisent cette valeur. Le déblocage de compétences reste séparé.
+- `GET /internal/game-sessions/{sessionId}/runs/{runId}/departures` renvoie un objet
+  JSON associant chaque identifiant de héros parti à son instant de départ UTC.
+  Un départ antérieur à la fin de la session reste visible après suppression du
+  héros. La libération collective à la clôture est exclue. La réponse est `{}`
+  en l'absence de départ et HTTP 404 si le couple session/run est inconnu.
+  Cet endpoint interne permet à Progression de vérifier la présence à la fin
+  de chaque combat, y compris en cas de livraison tardive.
 
 ## Autres paramètres fournis par Compose
 
