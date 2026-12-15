@@ -131,9 +131,9 @@ sequenceDiagram
   H-->>C: Acknowledgement and StateChanged(snapshot)
 ```
 
-Dungeon and Combat run one replica each in the MVP. There is no Redis SignalR
-backplane yet, but groups are used from the start so a Redis backplane can be
-added later without changing the frontend protocol.
+Dungeon replicas share SignalR messages through a Redis backplane. Dungeon still
+owns its groups, and the frontend protocol does not depend on the pod carrying
+the WebSocket connection.
 
 ## 4. Synchronous gRPC exchanges
 

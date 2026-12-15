@@ -37,6 +37,8 @@ if (migrateOnly)
     return;
 }
 
+app.EnsureRedisBackplaneConfigured();
+
 if (app.Environment.IsDevelopment())
 {
     await app.Services.MigrateAndSeedDevelopmentDataAsync();

@@ -5,7 +5,8 @@ namespace Dungeon.Presentation.Hubs;
 /// <summary>
 /// Remembers the answer to each accepted Hub command, so that a client retrying after a lost
 /// acknowledgement gets the earlier answer instead of moving the hero a second time
-/// (ADR-0025). In memory: Dungeon runs one replica in the MVP.
+/// (ADR-0025). This cache is local to one pod: replaying the same command id through another
+/// pod executes it again. Move it to Redis if clients ever replay command ids across connections.
 /// </summary>
 public sealed class HubCommandCache(IMemoryCache cache)
 {

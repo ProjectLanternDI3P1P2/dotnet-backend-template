@@ -95,12 +95,6 @@ public static class BuilderExtension
                     )
             );
         }
-        else if (builder.Environment.IsProduction())
-        {
-            throw new InvalidOperationException(
-                "ConnectionStrings:Redis is required in Production for the SignalR backplane."
-            );
-        }
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<HubCommandCache>();
 
@@ -112,6 +106,19 @@ public static class BuilderExtension
         builder.Services.AddHttpClient();
 
         return builder;
+    }
+
+    public static void EnsureRedisBackplaneConfigured(this WebApplication app)
+    {
+        if (
+            app.Environment.IsProduction()
+            && string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Redis"))
+        )
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:Redis is required in Production for the SignalR backplane."
+            );
+        }
     }
 
     private static void ConfigureLogger(WebApplicationBuilder builder)

@@ -78,8 +78,9 @@ Chaque commande porte un `commandId` (UUID) choisi par le client. Si l'ack est
 perdu (coupure réseau), **renvoyer la même commande avec le même `commandId`** :
 le Hub renvoie la réponse déjà donnée sans rejouer le déplacement. Un nouveau
 déplacement = un nouveau `commandId`. Une commande refusée n'est pas mémorisée :
-la renvoyer la réévalue. Mémoire : 10 minutes, en mémoire du replica (un seul
-replica Dungeon dans le MVP).
+la renvoyer la réévalue. Mémoire : 10 minutes, dans le pod qui a traité la commande.
+Un rejeu du même `commandId` sur un autre pod réexécute donc la commande ; ce cache devra
+passer dans Redis si les clients rejouent un jour les identifiants entre deux connexions.
 
 ## 3. Événement (serveur → client)
 
@@ -225,4 +226,3 @@ sequenceDiagram
 - Orchestration des combats de salle ; l'ouverture des coffres passe déjà par
   l'API HTTP Dungeon puis par `GenerateChestLoot` en gRPC vers Reward.
 - gRPC `AbandonDungeonRun`.
-- Backplane Redis : un seul replica Dungeon.

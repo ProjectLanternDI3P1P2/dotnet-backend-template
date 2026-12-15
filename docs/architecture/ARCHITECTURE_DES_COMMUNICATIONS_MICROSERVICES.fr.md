@@ -113,7 +113,7 @@ sequenceDiagram
   H-->>C: Ack et StateChanged(snapshot)
 ```
 
-Dungeon et Combat ont un replica chacun dans le MVP. Aucun backplane SignalR Redis n'est actif, mais les groupes existent déjà afin de l'ajouter plus tard sans changer le protocole frontend.
+Les replicas Dungeon partagent leurs messages SignalR via un backplane Redis. Les groupes restent possédés par Dungeon et le protocole frontend ne dépend pas du pod qui porte la connexion WebSocket.
 
 ## 4. Échanges gRPC synchrones
 
