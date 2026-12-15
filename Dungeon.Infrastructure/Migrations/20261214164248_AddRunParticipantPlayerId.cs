@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -7,24 +6,23 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Dungeon.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class AddRunHeroIds : Migration
+    public partial class AddRunParticipantPlayerId : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<List<Guid>>(
-                name: "HeroIds",
-                table: "DungeonRuns",
-                type: "uuid[]",
-                nullable: false,
-                defaultValueSql: "'{}'"
+            migrationBuilder.AddColumn<Guid>(
+                name: "PlayerId",
+                table: "DungeonRunParticipants",
+                type: "uuid",
+                nullable: true
             );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(name: "HeroIds", table: "DungeonRuns");
+            migrationBuilder.DropColumn(name: "PlayerId", table: "DungeonRunParticipants");
         }
     }
 }

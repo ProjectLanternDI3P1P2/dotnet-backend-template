@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1.10
 
 ARG DOTNET_VERSION=10.0
+ARG DOTNET_SDK_PLATFORM=linux/amd64
 
-# ============================================================
+# =============================================================
 # 1. RESTORE
-# ============================================================
-FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS restore
+# =============================================================
+FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS restore
 
 WORKDIR /src
 COPY NuGet.config ./
@@ -38,9 +39,9 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet restore Dungeon.Presentation.slnx
 
 
-# ============================================================
+# =============================================================
 # 2. BUILD
-# ============================================================
+# =============================================================
 FROM restore AS build
 
 COPY . .
@@ -51,9 +52,9 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
     --no-restore
 
 
-# ============================================================
+# =============================================================
 # 3. TEST
-# ============================================================
+# =============================================================
 FROM build AS test
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
@@ -64,9 +65,9 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
     --logger "console;verbosity=normal"
 
 
-# ============================================================
+# =============================================================
 # 4. PUBLISH
-# ============================================================
+# =============================================================
 FROM build AS publish
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
@@ -78,16 +79,16 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
     /p:UseAppHost=false
 
 
-# ============================================================
+# =============================================================
 # 5. RUNTIME
-# ============================================================
+# =============================================================
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS runtime
 
 WORKDIR /app
 
-# ============================================================
+# =============================================================
 # ASP.NET CORE
-# ============================================================
+# =============================================================
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_RUNNING_IN_CONTAINER=true \

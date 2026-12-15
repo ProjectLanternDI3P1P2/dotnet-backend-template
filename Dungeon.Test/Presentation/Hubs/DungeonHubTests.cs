@@ -1,13 +1,13 @@
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Application.Features.DungeonRunUseCase.MoveHero;
 using Dungeon.Application.Features.DungeonRunUseCase.SpawnMob;
+using Dungeon.Application.Models;
 using Dungeon.Domain.Exceptions;
 using Dungeon.Domain.ValueObjects;
 using Dungeon.Presentation.Hubs;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Hosting;
 using Moq;
 using Serilog.Core;
@@ -26,6 +26,9 @@ public class DungeonHubTests
     private readonly GetDungeonRunByIdResult _snapshot = new() { Id = DungeonId, Turn = 1 };
     private readonly DungeonHub _hub;
 
+    private readonly Mock<Dungeon.Application.Services.IEncounterCombatStarter> _encounterStarterMock =
+        new();
+
     public DungeonHubTests()
     {
         _mediatorMock
@@ -33,6 +36,16 @@ public class DungeonHubTests
                 mediator.Send(It.IsAny<GetDungeonRunByIdQuery>(), It.IsAny<CancellationToken>())
             )
             .ReturnsAsync(_snapshot);
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(true);
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<SpawnMobCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(true);
 
         var clientsMock = new Mock<IHubCallerClients<IDungeonClient>>();
         clientsMock
@@ -45,9 +58,14 @@ public class DungeonHubTests
 
         RunIn(Environments.Production);
 
+        _encounterStarterMock
+            .Setup(starter =>
+                starter.StartPendingAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(true);
         _hub = new DungeonHub(
             _mediatorMock.Object,
-            new HubCommandCache(new MemoryCache(new MemoryCacheOptions())),
+            _encounterStarterMock.Object,
             _environmentMock.Object,
             Logger.None
         )
@@ -99,33 +117,38 @@ public class DungeonHubTests
     public async Task MoveHero_Accepted_BroadcastsTheSnapshotToTheRunGroup()
     {
         // Act
-        DungeonCommandResult result = await _hub.MoveHero(Move(Guid.NewGuid()));
+        MoveHeroRequest request = Move(Guid.NewGuid());
+        DungeonCommandResult result = await _hub.MoveHero(request);
 
         // Assert
         result.Accepted.Should().BeTrue();
         result.Snapshot.Should().BeSameAs(_snapshot);
         _mediatorMock.Verify(mediator =>
-            mediator.Send(new MoveHeroCommand(DungeonId, "east"), It.IsAny<CancellationToken>())
+            mediator.Send(
+                new MoveHeroCommand(DungeonId, "east", request.CommandId),
+                It.IsAny<CancellationToken>()
+            )
         );
         _groupMock.Verify(group => group.DungeonStateChanged(_snapshot), Times.Once);
     }
 
     [Fact]
-    public async Task MoveHero_SameCommandIdTwice_AppliesTheMoveOnce()
+    public async Task MoveHero_Replayed_ReturnsCurrentSnapshotWithoutBroadcasting()
     {
         // Arrange
-        Guid commandId = Guid.NewGuid();
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(false);
 
         // Act
-        await _hub.MoveHero(Move(commandId));
-        DungeonCommandResult retried = await _hub.MoveHero(Move(commandId));
+        DungeonCommandResult retried = await _hub.MoveHero(Move(Guid.NewGuid()));
 
         // Assert
         retried.Accepted.Should().BeTrue();
-        _mediatorMock.Verify(
-            mediator => mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>()),
-            Times.Once
-        );
+        retried.Snapshot.Should().BeSameAs(_snapshot);
+        _groupMock.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -161,7 +184,7 @@ public class DungeonHubTests
             .ThrowsAsync(
                 new InvalidMoveException(new Position(1, 0), "a Wall tile is not walkable")
             )
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
 
         // Act
         await _hub.MoveHero(Move(commandId));
@@ -184,19 +207,162 @@ public class DungeonHubTests
     }
 
     [Fact]
+    public async Task MoveHero_WhileAFightIsInProgress_IsRefusedAsInCombat()
+    {
+        // Arrange
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ThrowsAsync(new EncounterInProgressException(DungeonId, Guid.NewGuid()));
+
+        // Act
+        DungeonCommandResult result = await _hub.MoveHero(Move(Guid.NewGuid()));
+
+        // Assert
+        result.Accepted.Should().BeFalse();
+        result.Error!.Code.Should().Be(DungeonCommandErrorCodes.InCombat);
+        _groupMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MoveHero_NoFightWaiting_ReadsTheRunOnceAndNeverCallsCombat()
+    {
+        // Act
+        await _hub.MoveHero(Move(Guid.NewGuid()));
+
+        // Assert
+        VerifySnapshotReads(Times.Once());
+        VerifyCombatStarts(Times.Never());
+    }
+
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("failed")]
+    public async Task MoveHero_ContactLeftAFightWaiting_OpensItAndBroadcastsTheRefreshedSnapshot(
+        string status
+    )
+    {
+        // Arrange
+        GetDungeonRunByIdResult refreshed = new() { Id = DungeonId, Turn = 2 };
+        ReadSnapshots(Waiting(status), refreshed);
+
+        // Act
+        DungeonCommandResult result = await _hub.MoveHero(Move(Guid.NewGuid()));
+
+        // Assert
+        result.Accepted.Should().BeTrue();
+        result.Snapshot.Should().BeSameAs(refreshed);
+        VerifyCombatStarts(Times.Once());
+        VerifySnapshotReads(Times.Exactly(2));
+        _groupMock.Verify(group => group.DungeonStateChanged(refreshed), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("active")]
+    [InlineData("resolved")]
+    public async Task MoveHero_FightAlreadyOpenOrSettled_DoesNotCallCombat(string status)
+    {
+        // Arrange
+        ReadSnapshots(Waiting(status));
+
+        // Act
+        await _hub.MoveHero(Move(Guid.NewGuid()));
+
+        // Assert
+        VerifyCombatStarts(Times.Never());
+        VerifySnapshotReads(Times.Once());
+    }
+
+    [Fact]
+    public async Task RetryEncounter_FailedEncounter_AsksCombatAgainAndReturnsTheRefreshedSnapshot()
+    {
+        // Arrange
+        GetDungeonRunByIdResult refreshed = new() { Id = DungeonId, Turn = 2 };
+        ReadSnapshots(Waiting("failed"), refreshed);
+
+        // Act
+        DungeonCommandResult result = await _hub.RetryEncounter(
+            new RetryEncounterRequest(Guid.NewGuid(), DungeonId)
+        );
+
+        // Assert
+        result.Accepted.Should().BeTrue();
+        result.Snapshot.Should().BeSameAs(refreshed);
+        VerifyCombatStarts(Times.Once());
+        _mediatorMock.Verify(
+            mediator => mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>()),
+            Times.Never
+        );
+        _groupMock.Verify(group => group.DungeonStateChanged(refreshed), Times.Once);
+    }
+
+    [Fact]
+    public async Task RetryEncounter_NothingWaiting_DoesNotCallCombat()
+    {
+        // Act
+        DungeonCommandResult result = await _hub.RetryEncounter(
+            new RetryEncounterRequest(Guid.NewGuid(), DungeonId)
+        );
+
+        // Assert
+        result.Accepted.Should().BeTrue();
+        result.Snapshot.Should().BeSameAs(_snapshot);
+        VerifyCombatStarts(Times.Never());
+        VerifySnapshotReads(Times.Once());
+    }
+
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("failed")]
+    public async Task JoinDungeon_FightWaiting_AsksCombatToOpenItThenJoins(string status)
+    {
+        // Arrange
+        GetDungeonRunByIdResult refreshed = new() { Id = DungeonId, Turn = 2 };
+        ReadSnapshots(Waiting(status), refreshed);
+
+        // Act
+        DungeonCommandResult result = await _hub.JoinDungeon(new JoinDungeonRequest(DungeonId));
+
+        // Assert
+        result.Accepted.Should().BeTrue();
+        result.Snapshot.Should().BeSameAs(refreshed);
+        VerifyCombatStarts(Times.Once());
+        _groupsMock.Verify(groups =>
+            groups.AddToGroupAsync(
+                ConnectionId,
+                DungeonHub.GroupName(DungeonId),
+                It.IsAny<CancellationToken>()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task JoinDungeon_NoFightWaiting_DoesNotCallCombatAndReadsTheRunOnce()
+    {
+        // Act
+        await _hub.JoinDungeon(new JoinDungeonRequest(DungeonId));
+
+        // Assert
+        VerifyCombatStarts(Times.Never());
+        VerifySnapshotReads(Times.Once());
+    }
+
+    [Fact]
     public async Task SpawnMob_InDevelopment_SendsTheCommand()
     {
         // Arrange
         RunIn(Environments.Development);
 
         // Act
-        DungeonCommandResult result = await _hub.SpawnMob(Spawn());
+        SpawnMobRequest request = Spawn();
+        DungeonCommandResult result = await _hub.SpawnMob(request);
 
         // Assert
         result.Accepted.Should().BeTrue();
         _mediatorMock.Verify(mediator =>
             mediator.Send(
-                new SpawnMobCommand(DungeonId, "zombie", 3, 4),
+                new SpawnMobCommand(DungeonId, "zombie", 3, 4, request.CommandId),
                 It.IsAny<CancellationToken>()
             )
         );
@@ -213,6 +379,49 @@ public class DungeonHubTests
         result.Error!.Code.Should().Be(DungeonCommandErrorCodes.Refused);
         _mediatorMock.VerifyNoOtherCalls();
     }
+
+    private static GetDungeonRunByIdResult Waiting(string status) =>
+        new()
+        {
+            Id = DungeonId,
+            Turn = 1,
+            Encounter = new EncounterResult(
+                Guid.NewGuid(),
+                status,
+                "collision",
+                null,
+                [Guid.NewGuid()],
+                null,
+                null
+            ),
+        };
+
+    /// <summary>The successive answers of the run query: the last one repeats.</summary>
+    private void ReadSnapshots(params GetDungeonRunByIdResult[] snapshots)
+    {
+        var sequence = _mediatorMock.SetupSequence(mediator =>
+            mediator.Send(It.IsAny<GetDungeonRunByIdQuery>(), It.IsAny<CancellationToken>())
+        );
+        foreach (GetDungeonRunByIdResult snapshot in snapshots)
+        {
+            sequence = sequence.ReturnsAsync(snapshot);
+        }
+
+        sequence.ReturnsAsync(snapshots[^1]);
+    }
+
+    private void VerifySnapshotReads(Times times) =>
+        _mediatorMock.Verify(
+            mediator =>
+                mediator.Send(It.IsAny<GetDungeonRunByIdQuery>(), It.IsAny<CancellationToken>()),
+            times
+        );
+
+    private void VerifyCombatStarts(Times times) =>
+        _encounterStarterMock.Verify(
+            starter => starter.StartPendingAsync(DungeonId, It.IsAny<CancellationToken>()),
+            times
+        );
 
     private void RunIn(string environmentName) =>
         _environmentMock

@@ -74,7 +74,7 @@ public class CreateDungeonRunCommandHandlerTests
         await _handler.Handle(command, TestContext.Current.CancellationToken);
 
         // Assert
-        _storedRun!.HeroIds.Should().Equal(heroIds);
+        _storedRun!.Participants.Select(participant => participant.HeroId).Should().Equal(heroIds);
     }
 
     [Fact]

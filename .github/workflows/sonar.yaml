@@ -37,6 +37,18 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: dungeon-test
+          RABBITMQ_DEFAULT_PASS: dungeon-test
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     # Dependabot pull requests are handed Dependabot's own secrets, never the Actions
     # ones, so SONAR_TOKEN would be empty and the scan would fail on every bump. Nothing
     # is lost: a dependency bump changes no C# line, so there is no new code to analyse,
@@ -74,6 +86,7 @@ jobs:
       - name: Build, test and analyse
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          DUNGEON_TEST_RABBITMQ_URI: amqp://dungeon-test:dungeon-test@localhost:5672/
           DUNGEON_TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=dungeon_test;Username=dungeon
           # Player.Contracts is produced by another private repository. The
           # workflow-scoped GITHUB_TOKEN cannot read it unless package access is

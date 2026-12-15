@@ -1,5 +1,60 @@
 # Changelog
 
+## [2.8.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.7.0...v2.8.0) (2026-12-15)
+
+
+### Added
+
+* **redis:** Update doc and add tests ([bd87d4a](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/bd87d4a2cf8b74c0b15ef9ee16374ebee95dd83c))
+
+
+### Fixed
+
+* **dungeon:** deduplicate hub moves in PostgreSQL ([24f2a48](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/24f2a485879fda08b5835475e8a0425fff30a97e))
+
+## [2.7.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.1...v2.7.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** publish dungeon run starts for the first hero statistic ([7301291](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7301291f0cd997dd0b5c84aedc06d8efdcfbf6fa))
+* **dungeon:** publish the end of the runs for Player ([3780845](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/3780845a9a0143a3d6f8a3108496015aef096a5b))
+* **dungeon:** publish the end of the runs for Player ([e67ef05](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/e67ef051808081e320227acbb6f44d9aa0f1e7f7))
+
+
+### Fixed
+
+* **dungeon:** guard the outbox confirmation log ([92d3b15](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/92d3b15f0e1235eb784c5d7a39b8b977f28b33e3))
+
+## [2.6.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.0...v2.6.1) (2026-12-14)
+
+
+### Fixed
+
+* fix ([0aa86d8](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/0aa86d864e55df8c0ff008f9f75dd131bf556162))
+
+## [2.6.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.5.0...v2.6.0) (2026-11-27)
+
+
+### Added
+
+* **dungeon:** freeze a pack of mobs into one encounter on contact ([03aacb8](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/03aacb88522ec787bc1403165bfa8ec4950cbf64))
+* **dungeon:** open the combat after the commit and apply its result ([964d9a1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/964d9a1dd7d7120e345ae8381be9aef00c817da2))
+* **dungeon:** report results, retry encounters and keep the party ([11e0e7b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/11e0e7ba385406674a0f37673aa8318b85fc5f32))
+* **dungeon:** store encounters and heroes, call Combat over gRPC ([847959b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/847959b5d0dd52c866211c8fe7dfee89d0b67d38))
+
+
+### Fixed
+
+* **docker:** force build platform to linux/amd64 ([ce56ab1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/ce56ab188e893e8a690e818d248f259312df70b2))
+* **docker:** force build platform to linux/amd64 ([7f14bf6](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7f14bf64d161d5259185f48fa920449e8d0b8a7a))
+* **dungeon:** honor hero ids on the REST creation in Development only ([8595d3d](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/8595d3da1254ad9194328f8c20deb1fdde6ee3bf))
+
+
+### Performance
+
+* **dungeon:** read the run once per hub command unless a fight waits ([4a88a2c](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/4a88a2c5795cc9852b89489a4c85eb60ebc9de02))
+
 ## [2.5.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.4.0...v2.5.0) (2026-11-26)
 
 

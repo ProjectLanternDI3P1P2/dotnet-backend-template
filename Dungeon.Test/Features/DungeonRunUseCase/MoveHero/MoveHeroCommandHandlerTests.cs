@@ -27,11 +27,20 @@ public class MoveHeroCommandHandlerTests
         _dungeonRunRepositoryMock
             .Setup(repository => repository.GetByIdAsync(_run.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(_run);
+        _dungeonRunRepositoryMock
+            .Setup(repository =>
+                repository.TryRegisterCommandAsync(
+                    It.IsAny<DungeonCommandReceipt>(),
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync(true);
 
         _handler = new MoveHeroCommandHandler(
             _dungeonRunRepositoryMock.Object,
             new GeneratingDungeonProvider(),
-            MobRules.Default
+            MobRules.Default,
+            Dungeon.Domain.ValueObjects.EncounterRules.Stub
         );
     }
 
@@ -47,13 +56,14 @@ public class MoveHeroCommandHandlerTests
         MoveHeroCommandHandler handler = new(
             _dungeonRunRepositoryMock.Object,
             new GeneratingDungeonProvider(),
-            everyoneHunts
+            everyoneHunts,
+            Dungeon.Domain.ValueObjects.EncounterRules.Stub
         );
         Position centre = WalkToTheCentreOfTheStartRoom();
 
         // Act
         await handler.Handle(
-            new MoveHeroCommand(_run.Id, "east"),
+            new MoveHeroCommand(_run.Id, "east", Guid.NewGuid()),
             TestContext.Current.CancellationToken
         );
 
@@ -80,7 +90,7 @@ public class MoveHeroCommandHandlerTests
 
         // Act
         await _handler.Handle(
-            new MoveHeroCommand(_run.Id, direction),
+            new MoveHeroCommand(_run.Id, direction, Guid.NewGuid()),
             TestContext.Current.CancellationToken
         );
 
@@ -106,7 +116,7 @@ public class MoveHeroCommandHandlerTests
         // Act
         Func<Task> act = async () =>
             await _handler.Handle(
-                new MoveHeroCommand(_run.Id, "west"),
+                new MoveHeroCommand(_run.Id, "west", Guid.NewGuid()),
                 TestContext.Current.CancellationToken
             );
 
@@ -131,7 +141,7 @@ public class MoveHeroCommandHandlerTests
         // Act
         Func<Task> act = async () =>
             await _handler.Handle(
-                new MoveHeroCommand(_run.Id, direction),
+                new MoveHeroCommand(_run.Id, direction, Guid.NewGuid()),
                 TestContext.Current.CancellationToken
             );
 
@@ -156,7 +166,7 @@ public class MoveHeroCommandHandlerTests
 
         // Act
         await _handler.Handle(
-            new MoveHeroCommand(_run.Id, "north"),
+            new MoveHeroCommand(_run.Id, "north", Guid.NewGuid()),
             TestContext.Current.CancellationToken
         );
 
@@ -174,7 +184,7 @@ public class MoveHeroCommandHandlerTests
         // Act
         Func<Task> act = async () =>
             await _handler.Handle(
-                new MoveHeroCommand(runId, "east"),
+                new MoveHeroCommand(runId, "east", Guid.NewGuid()),
                 TestContext.Current.CancellationToken
             );
 

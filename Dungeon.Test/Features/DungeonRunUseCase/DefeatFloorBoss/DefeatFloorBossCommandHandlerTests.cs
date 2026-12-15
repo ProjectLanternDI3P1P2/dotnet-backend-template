@@ -4,6 +4,7 @@ using Dungeon.Domain.Enums;
 using Dungeon.Domain.Exceptions;
 using Dungeon.Domain.Mobs;
 using Dungeon.Domain.Repositories;
+using Dungeon.Domain.Services;
 using Dungeon.Domain.ValueObjects;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
@@ -29,7 +30,9 @@ public class DefeatFloorBossCommandHandlerTests
 
         _handler = new DefeatFloorBossCommandHandler(
             _dungeonRunRepositoryMock.Object,
-            new GeneratingDungeonProvider()
+            new GeneratingDungeonProvider(),
+            Dungeon.Domain.ValueObjects.EncounterRules.Stub,
+            Mock.Of<IClock>()
         );
     }
 

@@ -79,4 +79,52 @@ public class CreateDungeonRunValidatorTests
             .Errors.Should()
             .ContainSingle(error => error.ErrorMessage == "HeroIds must list each hero once.");
     }
+
+    [Fact]
+    public void Validate_FullParty_IsAccepted()
+    {
+        // Arrange: four players, one hero each.
+        var command = new CreateDungeonRunCommand(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            [
+                .. Enumerable
+                    .Range(0, CreateDungeonRunValidator.MaxPartySize)
+                    .Select(_ => Guid.NewGuid()),
+            ]
+        );
+
+        // Act
+        ValidationResult result = _validator.Validate(command);
+
+        // Assert
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Validate_PartyLargerThanFour_IsRejectedBeforeAnyCallToPlayer()
+    {
+        // Arrange: each hero would cost one Player call on every load of the run.
+        var command = new CreateDungeonRunCommand(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            [
+                .. Enumerable
+                    .Range(0, CreateDungeonRunValidator.MaxPartySize + 1)
+                    .Select(_ => Guid.NewGuid()),
+            ]
+        );
+
+        // Act
+        ValidationResult result = _validator.Validate(command);
+
+        // Assert
+        result
+            .Errors.Should()
+            .ContainSingle(error =>
+                error.ErrorMessage == "HeroIds must not list more than 4 heroes."
+            );
+    }
 }

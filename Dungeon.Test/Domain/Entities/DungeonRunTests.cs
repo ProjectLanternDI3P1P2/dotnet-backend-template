@@ -50,7 +50,7 @@ public class DungeonRunTests
         );
 
         // Assert
-        run.HeroIds.Should().Equal(first, second);
+        run.Participants.Select(participant => participant.HeroId).Should().Equal(first, second);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class DungeonRunTests
         DungeonRun run = DungeonRun.Start(Guid.NewGuid(), Guid.NewGuid(), dungeon, Now);
 
         // Assert
-        run.HeroIds.Should().BeEmpty();
+        run.Participants.Should().BeEmpty();
     }
 
     [Theory]

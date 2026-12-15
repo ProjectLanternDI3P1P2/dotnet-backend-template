@@ -191,6 +191,14 @@ the `rabbitmq` service. For a local run without the broker, leave `Enabled` fals
 the no-op adapter keeps the application runnable while preserving the same
 application interface.
 
+Starting a run through gRPC stores a `DungeonRunStarted` collection event in the same
+PostgreSQL transaction as the run when Player provides every participant's owner ID.
+Sandbox and older clients can still start runs. With `RabbitMq:Enabled` set to true,
+the outbox worker sends the stored `Leaderboard.Contracts` Protobuf envelope to
+`dungeon.events` with routing key `dungeon.dungeon-run-started.v1`. A message stays
+pending until RabbitMQ confirms routing. Retries reuse the message ID and body so
+Leaderboard can deduplicate redeliveries. The first floor is reported as 1.
+
 ## Branching flow
 
 ```text

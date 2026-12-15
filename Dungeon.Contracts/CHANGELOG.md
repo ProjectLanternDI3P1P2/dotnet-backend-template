@@ -1,5 +1,26 @@
 # Changelog
 
+## [8.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v7.0.0...contracts-v8.0.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** publish dungeon run starts for the first hero statistic ([7301291](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7301291f0cd997dd0b5c84aedc06d8efdcfbf6fa))
+
+## [7.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v6.0.0...contracts-v7.0.0) (2026-12-14)
+
+
+### Fixed
+
+* fix ([0e5d42f](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/0e5d42fdb96137e758faccaf7a8471aeb445bd78))
+
+## [6.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v5.0.0...contracts-v6.0.0) (2026-11-27)
+
+
+### Added
+
+* **contracts:** add ReportCombatResult to the Dungeon contract ([7507cea](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7507cea83a953ce878c2697c9efc78ad9fb552d6))
+
 ## [5.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v4.0.0...contracts-v5.0.0) (2026-11-25)
 
 

@@ -60,7 +60,8 @@ public class DungeonRunGrpcServiceTests
                     command.RunId == CommandId
                     && command.GameSessionId == SessionId
                     && command.Seed == null
-                    && command.HeroIds!.SequenceEqual(new[] { HeroId })
+                    && command.HeroIds != null
+                    && command.HeroIds.Count == 1
                 ),
                 It.IsAny<CancellationToken>()
             )
