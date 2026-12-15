@@ -93,4 +93,6 @@ public sealed class GameSessionRepository(PlayerDbContext dbContext) : IGameSess
 
     public void AddIdempotencyKey(IdempotencyKey idempotencyKey) =>
         dbContext.IdempotencyKeys.Add(idempotencyKey);
+
+    public void AddOutboxMessage(OutboxMessage message) => dbContext.OutboxMessages.Add(message);
 }

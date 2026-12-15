@@ -427,6 +427,47 @@ namespace Player.Infrastructure.Migrations
                     b.ToTable("matchmaking_queue_entry", (string)null);
                 });
 
+            modelBuilder.Entity("Player.Domain.Entities.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<byte[]>("Body")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("RoutingKey")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("routing_key");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("Attempts", "OccurredAt", "MessageId")
+                        .HasFilter("published_at IS NULL");
+
+                    b.ToTable("outbox_message", (string)null);
+                });
+
             modelBuilder.Entity("Player.Domain.Entities.Player", b =>
                 {
                     b.Property<Guid>("Id")
@@ -467,6 +508,12 @@ namespace Player.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("new_game_plus_updated_at");
 
+                    b.Property<string>("PublicHandle")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("public_handle");
+
                     b.Property<Guid?>("SelectedHeroId")
                         .HasColumnType("uuid")
                         .HasColumnName("selected_hero_id");
@@ -476,6 +523,9 @@ namespace Player.Infrastructure.Migrations
                     b.HasIndex("ExternalUserId")
                         .IsUnique()
                         .HasFilter("external_user_id IS NOT NULL");
+
+                    b.HasIndex("PublicHandle")
+                        .IsUnique();
 
                     b.ToTable("player", (string)null);
                 });
