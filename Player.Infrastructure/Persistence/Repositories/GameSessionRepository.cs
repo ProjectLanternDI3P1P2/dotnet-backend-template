@@ -12,6 +12,33 @@ public sealed class GameSessionRepository(PlayerDbContext dbContext) : IGameSess
         CancellationToken cancellationToken
     ) => dbContext.IdempotencyKeys.SingleOrDefaultAsync(x => x.Key == key, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>?> GetRunDeparturesAsync(
+        Guid sessionId,
+        Guid runId,
+        CancellationToken cancellationToken
+    )
+    {
+        // Closing a session sets LeftAt = EndedAt on everyone still present.
+        // Query membership directly so a later hero deletion cannot erase a departure.
+        var session = await dbContext
+            .GameSessions.AsNoTracking()
+            .Where(s => s.Id == sessionId && s.DungeonRunId == runId)
+            .Select(s => new
+            {
+                Departures = s
+                    .Members.Where(member =>
+                        member.LeftAt != null && (s.EndedAt == null || member.LeftAt < s.EndedAt)
+                    )
+                    .Select(member => new { member.HeroId, member.LeftAt })
+                    .ToList(),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return session?.Departures.ToDictionary(
+            member => member.HeroId,
+            member => member.LeftAt!.Value
+        );
+    }
+
     public Task<GameSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
         dbContext
             .GameSessions.Include(x => x.Members)

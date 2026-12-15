@@ -8,12 +8,20 @@ public sealed class HeroConfiguration : IEntityTypeConfiguration<Hero>
 {
     public void Configure(EntityTypeBuilder<Hero> builder)
     {
-        builder.ToTable("hero");
+        builder.ToTable(
+            "hero",
+            table => table.HasCheckConstraint("CK_hero_dungeon_level", "dungeon_level >= 1")
+        );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.PlayerId).HasColumnName("player_id");
         builder.Property(x => x.ClassCode).HasColumnName("class_code").HasMaxLength(50);
         builder.Property(x => x.Name).HasColumnName("name").HasMaxLength(100);
         builder.Property(x => x.Level).HasColumnName("level");
+        builder
+            .Property(x => x.DungeonLevel)
+            .HasColumnName("dungeon_level")
+            .HasDefaultValue(1)
+            .IsConcurrencyToken();
         builder.Property(x => x.Strength).HasColumnName("strength");
         builder.Property(x => x.Endurance).HasColumnName("endurance");
         builder.Property(x => x.Agility).HasColumnName("agility");

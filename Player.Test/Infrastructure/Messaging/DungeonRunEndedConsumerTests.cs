@@ -17,8 +17,18 @@ public sealed class DungeonRunEndedConsumerTests
     {
         CloseEndedRunCommand? command = DungeonRunEndedConsumer.ToCommand(Envelope().ToByteArray());
 
-        command.Should().Be(new CloseEndedRunCommand(SessionId, RunId, RunOutcome.Lost));
+        command.Should().NotBeNull();
+        command!.GameSessionId.Should().Be(SessionId);
+        command.DungeonRunId.Should().Be(RunId);
+        command.Outcome.Should().Be(RunOutcome.Lost);
+        command.FinalFloorNumber.Should().Be(1);
+        command.OccurredAt.Should().Be(DateTimeOffset.UnixEpoch);
+        command.Participants.Should().ContainSingle();
     }
+
+    [Fact]
+    public void LevelUpConsumer_DropsDungeonResults() =>
+        LevelUpConsumer.ToCommand(Envelope().ToByteArray()).Should().BeNull();
 
     [Fact]
     public void ToCommand_NotProtobuf_IsDropped() =>

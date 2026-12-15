@@ -33,6 +33,10 @@ namespace Player.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("creator_player_id");
 
+                    b.Property<int?>("DungeonLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("dungeon_level");
+
                     b.Property<Guid?>("DungeonRunId")
                         .HasColumnType("uuid")
                         .HasColumnName("dungeon_run_id");
@@ -99,6 +103,18 @@ namespace Player.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("hero_id");
 
+                    b.Property<int?>("DungeonLevelAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("dungeon_level_after");
+
+                    b.Property<int?>("DungeonLevelAtStart")
+                        .HasColumnType("integer")
+                        .HasColumnName("dungeon_level_at_start");
+
+                    b.Property<Guid?>("DungeonRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dungeon_run_id");
+
                     b.Property<DateTimeOffset>("JoinedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("joined_at");
@@ -119,6 +135,10 @@ namespace Player.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_game_session_member_hero_id_active")
                         .HasFilter("member_status = 'Active'");
+
+                    b.HasIndex("DungeonRunId", "HeroId")
+                        .IsUnique()
+                        .HasFilter("dungeon_run_id IS NOT NULL");
 
                     b.ToTable("game_session_member", (string)null);
                 });
@@ -194,6 +214,13 @@ namespace Player.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<int>("DungeonLevel")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("dungeon_level");
+
                     b.Property<int>("Endurance")
                         .HasColumnType("integer")
                         .HasColumnName("endurance");
@@ -246,7 +273,10 @@ namespace Player.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("NOT is_deleted");
 
-                    b.ToTable("hero", (string)null);
+                    b.ToTable("hero", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_hero_dungeon_level", "dungeon_level >= 1");
+                        });
                 });
 
             modelBuilder.Entity("Player.Domain.Entities.HeroClass", b =>

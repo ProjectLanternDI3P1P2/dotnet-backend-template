@@ -27,7 +27,12 @@ public sealed class DungeonGrpcClientTests
         const string seed = "A1B2C3D4E5F6G";
         var client = CreateClient(
             CreateCall(
-                new CreateDungeonRunResponse { RunId = runId.ToString(), Seed = "A1B2C3D4E5F6G" }
+                new CreateDungeonRunResponse
+                {
+                    RunId = runId.ToString(),
+                    Seed = "A1B2C3D4E5F6G",
+                    DungeonLevel = 5,
+                }
             )
         );
         var options = Options.Create(new DungeonGrpcClientOptions { TimeoutSeconds = 5 });
@@ -40,11 +45,12 @@ public sealed class DungeonGrpcClientTests
                 new DungeonParticipant(firstHeroId, firstPlayerId),
                 new DungeonParticipant(secondHeroId, secondPlayerId),
             ],
+            5,
             seed,
             TestContext.Current.CancellationToken
         );
 
-        run.Should().Be(new DungeonRun(runId, "A1B2C3D4E5F6G"));
+        run.Should().Be(new DungeonRun(runId, "A1B2C3D4E5F6G", 5));
         client.Verify(
             service =>
                 service.CreateDungeonRunAsync(
@@ -52,6 +58,7 @@ public sealed class DungeonGrpcClientTests
                         request.CommandId == commandId.ToString()
                         && request.GameSessionId == sessionId.ToString()
                         && request.Seed == seed
+                        && request.DungeonLevel == 5
                         && request.Participants.Count == 2
                         && request.Participants[0].HeroId == firstHeroId.ToString()
                         && request.Participants[0].PlayerId == firstPlayerId.ToString()
@@ -65,6 +72,36 @@ public sealed class DungeonGrpcClientTests
                 ),
             Times.Once
         );
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(3, 3)]
+    public async Task StartRunAsync_RetryUsesStoredOrLegacyLevel(int? returned, int expected)
+    {
+        CreateDungeonRunResponse response = new()
+        {
+            RunId = Guid.NewGuid().ToString(),
+            Seed = "A1B2C3D4E5F6G",
+        };
+        if (returned.HasValue)
+            response.DungeonLevel = returned.Value;
+        var client = CreateClient(CreateCall(response));
+        var dungeonClient = new DungeonGrpcClient(
+            client.Object,
+            Options.Create(new DungeonGrpcClientOptions())
+        );
+
+        DungeonRun run = await dungeonClient.StartRunAsync(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
+            5,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        run.DungeonLevel.Should().Be(expected);
     }
 
     [Fact]
@@ -87,6 +124,7 @@ public sealed class DungeonGrpcClientTests
                 Guid.NewGuid(),
                 Guid.NewGuid(),
                 [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
+                dungeonLevel: 1,
                 seed: null,
                 cancellationToken: TestContext.Current.CancellationToken
             );
@@ -117,6 +155,7 @@ public sealed class DungeonGrpcClientTests
                 Guid.NewGuid(),
                 Guid.NewGuid(),
                 [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
+                dungeonLevel: 1,
                 seed: null,
                 cancellationToken: TestContext.Current.CancellationToken
             );

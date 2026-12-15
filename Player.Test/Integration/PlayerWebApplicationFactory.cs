@@ -55,6 +55,7 @@ public sealed class PlayerWebApplicationFactory(
             Guid commandId,
             Guid sessionId,
             IReadOnlyList<DungeonParticipant> participants,
+            int dungeonLevel,
             string? seed,
             CancellationToken cancellationToken
         ) => Task.FromException<DungeonRun>(new HttpRequestException());
@@ -66,8 +67,18 @@ public sealed class PlayerWebApplicationFactory(
             Guid commandId,
             Guid sessionId,
             IReadOnlyList<DungeonParticipant> participants,
+            int dungeonLevel,
             string? seed,
             CancellationToken cancellationToken
-        ) => current().StartRunAsync(commandId, sessionId, participants, seed, cancellationToken);
+        ) =>
+            current()
+                .StartRunAsync(
+                    commandId,
+                    sessionId,
+                    participants,
+                    dungeonLevel,
+                    seed,
+                    cancellationToken
+                );
     }
 }
