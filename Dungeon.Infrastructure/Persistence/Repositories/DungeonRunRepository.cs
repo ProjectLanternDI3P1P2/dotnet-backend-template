@@ -39,6 +39,21 @@ public sealed class DungeonRunRepository(DungeonDbContext dbContext) : IDungeonR
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task LockGameSessionAsync(Guid gameSessionId, CancellationToken cancellationToken)
+    {
+        if (dbContext.Database.IsNpgsql())
+        {
+            // A session can be started under different command IDs. Serialize the lookup and
+            // insert without changing the existing data, which may contain older duplicate runs.
+            await dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({gameSessionId.ToString("D")}, 0))",
+                cancellationToken
+            );
+        }
+    }
+
+    public void AddOutboxMessage(OutboxMessage message) => dbContext.OutboxMessages.Add(message);
+
     public async Task AddAsync(DungeonRun dungeonRun, CancellationToken cancellationToken)
     {
         await dbContext.DungeonRuns.AddAsync(dungeonRun, cancellationToken);

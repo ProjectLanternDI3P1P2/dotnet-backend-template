@@ -101,7 +101,8 @@ public sealed class DungeonRun
         Guid gameSessionId,
         GeneratedDungeon dungeon,
         DateTimeOffset startedAt,
-        IEnumerable<Guid>? heroIds = null
+        IEnumerable<Guid>? heroIds = null,
+        IReadOnlyDictionary<Guid, Guid>? playerIdsByHero = null
     )
     {
         Position entrance = dungeon.Floors[0].Entrance;
@@ -124,7 +125,14 @@ public sealed class DungeonRun
         run.ArriveOn(dungeon.Floors[0]);
         foreach (Guid heroId in (heroIds ?? []).Distinct())
         {
-            run._participants.Add(RunParticipant.Join(heroId));
+            run._participants.Add(
+                RunParticipant.Join(
+                    heroId,
+                    playerIdsByHero?.TryGetValue(heroId, out Guid playerId) == true
+                        ? playerId
+                        : null
+                )
+            );
         }
 
         return run;

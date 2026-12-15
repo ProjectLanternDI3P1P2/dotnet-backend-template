@@ -23,5 +23,9 @@ public interface IDungeonRunRepository
         CancellationToken cancellationToken
     );
 
+    Task LockGameSessionAsync(Guid gameSessionId, CancellationToken cancellationToken);
+
     Task AddAsync(DungeonRun dungeonRun, CancellationToken cancellationToken);
+
+    void AddOutboxMessage(OutboxMessage message);
 }

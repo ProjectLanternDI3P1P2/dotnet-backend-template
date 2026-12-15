@@ -2,7 +2,9 @@ using Dungeon.Application.Features.DungeonRunUseCase;
 using Dungeon.Application.Models;
 using Dungeon.Application.Ports;
 using Dungeon.Domain.Entities;
+using Dungeon.Domain.Enums;
 using Dungeon.Domain.Repositories;
+using Dungeon.Domain.Services;
 using MediatR;
 using ILogger = Serilog.ILogger;
 
@@ -12,6 +14,7 @@ namespace Dungeon.Application.Features.EncounterUseCase.ResolveEncounter;
 public sealed class ResolveEncounterCommandHandler(
     IDungeonRunRepository repository,
     IDungeonProvider dungeonProvider,
+    IClock clock,
     ILogger logger
 ) : IRequestHandler<ResolveEncounterCommand, string>
 {
@@ -21,6 +24,7 @@ public sealed class ResolveEncounterCommandHandler(
     )
     {
         DungeonRun run = await repository.GetRequiredAsync(request.RunId, cancellationToken);
+        DungeonRunStatus statusBefore = run.Status;
         run.ResolveEncounter(
             request.EncounterId,
             request.CombatId,
@@ -29,6 +33,8 @@ public sealed class ResolveEncounterCommandHandler(
             request.DefeatedElementIds,
             dungeonProvider.Get(run)
         );
+        if (DungeonRunEndedMessage.WhenEnded(statusBefore, run, clock.UtcNow) is { } ended)
+            repository.AddOutboxMessage(ended);
 
         logger.Information(
             "Encounter {EncounterId} of run {RunId} resolved by combat {CombatId}: {Outcome}, {DefeatedCount} defeated mob(s), run status {RunStatus}.",
