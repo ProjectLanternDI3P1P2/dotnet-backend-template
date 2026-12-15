@@ -35,7 +35,7 @@ services:
       RabbitMq__Enabled: "true"
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: dungeon
-      RabbitMq__Password: dungeon
+      RabbitMq__Password: ${DUNGEON_RABBITMQ_PASSWORD:?Copy .env.example to .env}
       ConnectionStrings__Redis: "redis:6379,abortConnect=false"
     ports:
       - "8080:8080"
@@ -46,7 +46,7 @@ services:
     image: rabbitmq:4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: dungeon
-      RABBITMQ_DEFAULT_PASS: dungeon
+      RABBITMQ_DEFAULT_PASS: ${DUNGEON_RABBITMQ_PASSWORD:?Copy .env.example to .env}
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
