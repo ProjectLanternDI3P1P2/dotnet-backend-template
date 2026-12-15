@@ -10,6 +10,7 @@ public class MoveHeroValidator : AbstractValidator<MoveHeroCommand>
     public MoveHeroValidator()
     {
         RuleFor(command => command.RunId).NotEmpty().WithMessage("RunId is required.");
+        RuleFor(command => command.CommandId).NotEmpty().WithMessage("CommandId is required.");
 
         RuleFor(command => command.Direction)
             .Must(direction => DungeonContract.TryParseDirection(direction, out _))

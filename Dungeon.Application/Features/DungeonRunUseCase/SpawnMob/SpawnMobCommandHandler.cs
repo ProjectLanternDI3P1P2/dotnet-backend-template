@@ -13,15 +13,10 @@ namespace Dungeon.Application.Features.DungeonRunUseCase.SpawnMob;
 public sealed class SpawnMobCommandHandler(
     IDungeonRunRepository dungeonRunRepository,
     IDungeonProvider dungeonProvider
-) : IRequestHandler<SpawnMobCommand>
+) : IRequestHandler<SpawnMobCommand, bool>
 {
-    public async Task Handle(SpawnMobCommand request, CancellationToken cancellationToken)
+    public async Task<bool> Handle(SpawnMobCommand request, CancellationToken cancellationToken)
     {
-        DungeonRun run = await dungeonRunRepository.GetRequiredAsync(
-            request.RunId,
-            cancellationToken
-        );
-
         // The validator has already rejected unknown kinds (422). A command that skipped it is
         // refused the same way, instead of spawning a mob of the default kind.
         if (!DungeonContract.TryParseEnemyKind(request.Kind, out EnemyKind kind))
@@ -31,7 +26,23 @@ public sealed class SpawnMobCommandHandler(
             ]);
         }
 
+        var receipt = new DungeonCommandReceipt(
+            request.RunId,
+            request.CommandId,
+            FormattableString.Invariant($"spawn:{kind}:{request.X}:{request.Y}")
+        );
+        if (!await dungeonRunRepository.TryRegisterCommandAsync(receipt, cancellationToken))
+        {
+            return false;
+        }
+
+        DungeonRun run = await dungeonRunRepository.GetRequiredAsync(
+            request.RunId,
+            cancellationToken
+        );
+
         // Refused with InvalidSpawnException (409) outside the sandbox or on a taken tile.
         run.SpawnMob(kind, new Position(request.X, request.Y), dungeonProvider.Get(run));
+        return true;
     }
 }

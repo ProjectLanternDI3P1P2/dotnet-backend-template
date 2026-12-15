@@ -8,7 +8,6 @@ using Dungeon.Presentation.Hubs;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Hosting;
 using Moq;
 using Serilog.Core;
@@ -37,6 +36,16 @@ public class DungeonHubTests
                 mediator.Send(It.IsAny<GetDungeonRunByIdQuery>(), It.IsAny<CancellationToken>())
             )
             .ReturnsAsync(_snapshot);
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(true);
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<SpawnMobCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(true);
 
         var clientsMock = new Mock<IHubCallerClients<IDungeonClient>>();
         clientsMock
@@ -56,7 +65,6 @@ public class DungeonHubTests
             .ReturnsAsync(true);
         _hub = new DungeonHub(
             _mediatorMock.Object,
-            new HubCommandCache(new MemoryCache(new MemoryCacheOptions())),
             _encounterStarterMock.Object,
             _environmentMock.Object,
             Logger.None
@@ -109,33 +117,38 @@ public class DungeonHubTests
     public async Task MoveHero_Accepted_BroadcastsTheSnapshotToTheRunGroup()
     {
         // Act
-        DungeonCommandResult result = await _hub.MoveHero(Move(Guid.NewGuid()));
+        MoveHeroRequest request = Move(Guid.NewGuid());
+        DungeonCommandResult result = await _hub.MoveHero(request);
 
         // Assert
         result.Accepted.Should().BeTrue();
         result.Snapshot.Should().BeSameAs(_snapshot);
         _mediatorMock.Verify(mediator =>
-            mediator.Send(new MoveHeroCommand(DungeonId, "east"), It.IsAny<CancellationToken>())
+            mediator.Send(
+                new MoveHeroCommand(DungeonId, "east", request.CommandId),
+                It.IsAny<CancellationToken>()
+            )
         );
         _groupMock.Verify(group => group.DungeonStateChanged(_snapshot), Times.Once);
     }
 
     [Fact]
-    public async Task MoveHero_SameCommandIdTwice_AppliesTheMoveOnce()
+    public async Task MoveHero_Replayed_ReturnsCurrentSnapshotWithoutBroadcasting()
     {
         // Arrange
-        Guid commandId = Guid.NewGuid();
+        _mediatorMock
+            .Setup(mediator =>
+                mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(false);
 
         // Act
-        await _hub.MoveHero(Move(commandId));
-        DungeonCommandResult retried = await _hub.MoveHero(Move(commandId));
+        DungeonCommandResult retried = await _hub.MoveHero(Move(Guid.NewGuid()));
 
         // Assert
         retried.Accepted.Should().BeTrue();
-        _mediatorMock.Verify(
-            mediator => mediator.Send(It.IsAny<MoveHeroCommand>(), It.IsAny<CancellationToken>()),
-            Times.Once
-        );
+        retried.Snapshot.Should().BeSameAs(_snapshot);
+        _groupMock.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -171,7 +184,7 @@ public class DungeonHubTests
             .ThrowsAsync(
                 new InvalidMoveException(new Position(1, 0), "a Wall tile is not walkable")
             )
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
 
         // Act
         await _hub.MoveHero(Move(commandId));
@@ -342,13 +355,14 @@ public class DungeonHubTests
         RunIn(Environments.Development);
 
         // Act
-        DungeonCommandResult result = await _hub.SpawnMob(Spawn());
+        SpawnMobRequest request = Spawn();
+        DungeonCommandResult result = await _hub.SpawnMob(request);
 
         // Assert
         result.Accepted.Should().BeTrue();
         _mediatorMock.Verify(mediator =>
             mediator.Send(
-                new SpawnMobCommand(DungeonId, "zombie", 3, 4),
+                new SpawnMobCommand(DungeonId, "zombie", 3, 4, request.CommandId),
                 It.IsAny<CancellationToken>()
             )
         );
