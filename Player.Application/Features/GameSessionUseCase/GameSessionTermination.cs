@@ -28,11 +28,9 @@ public static class GameSessionTermination
         if (session.EndedAt is not null)
             return;
 
-        GameSessionStatus sourceStatus = session.Status;
-        session.Status = terminalStatus;
+        GameSessionTransitions.Apply(repository, session, terminalStatus, cause, actor, now);
         session.TerminationReason = cause;
         session.EndedAt = now;
-        session.LastActiveAt = now;
 
         IEnumerable<GameSessionMember> presentMembers = session.Members.Where(candidate =>
             candidate.LeftAt is null
@@ -42,18 +40,5 @@ public static class GameSessionTermination
             member.MemberStatus = GameSessionMemberStatus.Left;
             member.LeftAt = now;
         }
-
-        repository.AddTransition(
-            new GameSessionTransition
-            {
-                Id = Guid.NewGuid(),
-                SessionId = session.Id,
-                SourceStatus = sourceStatus,
-                TargetStatus = terminalStatus,
-                Cause = cause,
-                Actor = actor,
-                OccurredAt = now,
-            }
-        );
     }
 }

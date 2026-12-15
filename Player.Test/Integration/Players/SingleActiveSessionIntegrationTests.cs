@@ -121,7 +121,7 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
 
     [Theory]
     [InlineData(GameSessionStatus.Completed, "Victory")]
-    [InlineData(GameSessionStatus.Failed, "Defeat")]
+    [InlineData(GameSessionStatus.Defeated, "Defeat")]
     [InlineData(GameSessionStatus.Abandoned, "PlayerAbandoned")]
     [InlineData(GameSessionStatus.Failed, "DungeonFailure")]
     [InlineData(GameSessionStatus.Abandoned, "Repair")]
@@ -138,6 +138,8 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
             GameSession session = await context
                 .GameSessions.Include(x => x.Members)
                 .SingleAsync(x => x.Id == first.SessionId);
+            // A run that was started: victory, defeat and failure only end an active session.
+            session.Status = GameSessionStatus.Active;
             GameSessionTermination.Close(
                 new GameSessionRepository(context),
                 session,
