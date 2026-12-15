@@ -11,5 +11,6 @@ public sealed record ResolveEncounterCommand(
     Guid CombatId,
     EncounterOutcome Outcome,
     IReadOnlyList<HeroFinalState> Heroes,
-    IReadOnlyList<Guid> DefeatedElementIds
+    IReadOnlyList<Guid> DefeatedElementIds,
+    DateTimeOffset? EndedAt = null
 ) : ICommand<string>;

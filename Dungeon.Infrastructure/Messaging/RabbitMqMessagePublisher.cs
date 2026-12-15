@@ -1,3 +1,4 @@
+using Dungeon.Application.Features.EncounterUseCase.ResolveEncounter;
 using Dungeon.Application.Messaging;
 using Dungeon.Contracts.Events.V1;
 using Dungeon.Domain.Entities;
@@ -75,7 +76,12 @@ public sealed class RabbitMqMessagePublisher(
             ),
             cancellationToken: publishToken
         );
-        await DeclareExchangeAsync(channel, settings.ExchangeName, publishToken);
+        // The collection exchange has a wildcard binding for GameEventEnvelope only.
+        string exchange =
+            message.RoutingKey == CombatResolvedMessage.RoutingKey
+                ? settings.ProgressionExchangeName
+                : settings.ExchangeName;
+        await DeclareExchangeAsync(channel, exchange, publishToken);
 
         string messageId = message.MessageId.ToString("D");
         var properties = new BasicProperties
@@ -85,7 +91,7 @@ public sealed class RabbitMqMessagePublisher(
             MessageId = messageId,
         };
         await channel.BasicPublishAsync(
-            settings.ExchangeName,
+            exchange,
             message.RoutingKey,
             mandatory: true,
             basicProperties: properties,

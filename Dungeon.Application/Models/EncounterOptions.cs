@@ -10,7 +10,8 @@ public sealed class EncounterOptions
 
     /// <summary>
     /// <c>Stub</c>: a contact kills the mob (historical behaviour, no fight). <c>Combat</c>:
-    /// a contact opens a fight in Combat with the whole pack.
+    /// a contact opens a fight in Combat with the whole pack. Runs attributed to Player
+    /// always use Combat.
     /// </summary>
     public EncounterMode Mode { get; init; } = EncounterMode.Stub;
 

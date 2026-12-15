@@ -1,5 +1,6 @@
 using Dungeon.Domain.Entities;
 using Dungeon.Domain.Enums;
+using Dungeon.Domain.ValueObjects;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Contracts.Collection.V1;
@@ -21,7 +22,8 @@ internal static class DungeonRunEndedMessage
     public static OutboxMessage? WhenEnded(
         DungeonRunStatus statusBefore,
         DungeonRun run,
-        DateTimeOffset endedAt
+        DateTimeOffset endedAt,
+        IReadOnlyList<HeroFinalState> combatants
     )
     {
         if (statusBefore != DungeonRunStatus.Active || run.Status == DungeonRunStatus.Active)
@@ -33,6 +35,18 @@ internal static class DungeonRunEndedMessage
             || run.Participants.Any(participant => participant.PlayerId is null)
         )
             return null;
+
+        // The winners are the survivors of the last boss fight. Player also checks
+        // membership at endedAt and retains the complete history of the starting party.
+        IEnumerable<RunParticipant> participants = run.Participants;
+        if (run.Status == DungeonRunStatus.Won)
+        {
+            HashSet<Guid> survivors =
+            [
+                .. combatants.Where(hero => hero.IsStanding).Select(hero => hero.HeroId),
+            ];
+            participants = participants.Where(member => survivors.Contains(member.HeroId));
+        }
 
         Guid messageId = Guid.NewGuid();
         var envelope = new GameEventEnvelope
@@ -62,7 +76,7 @@ internal static class DungeonRunEndedMessage
                 FinalFloorNumber = (uint)(run.CurrentFloor + 1),
                 Participants =
                 {
-                    run.Participants.Select(participant => new Actor
+                    participants.Select(participant => new Actor
                     {
                         HeroId = participant.HeroId.ToString("D"),
                         PlayerId = participant.PlayerId!.Value.ToString("D"),

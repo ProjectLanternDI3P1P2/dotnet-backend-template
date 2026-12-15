@@ -2,6 +2,7 @@ using Dungeon.Application.Features.EncounterUseCase.ResolveEncounter;
 using Dungeon.Application.Ports;
 using Dungeon.Domain.Entities;
 using Dungeon.Domain.Enums;
+using Dungeon.Domain.Exceptions;
 using Dungeon.Domain.Mobs;
 using Dungeon.Domain.Repositories;
 using Dungeon.Domain.Services;
@@ -10,6 +11,7 @@ using Dungeon.Test.TestSupport;
 using FluentAssertions;
 using Leaderboard.Contracts.Collection.V1;
 using Moq;
+using Progression.Combat.V1;
 using Serilog.Core;
 
 namespace Dungeon.Test.Features.EncounterUseCase;
@@ -19,11 +21,12 @@ public sealed class ResolveEncounterCommandHandlerTests
 {
     private static readonly Guid HeroId = Guid.Parse("00000000-0000-0000-0000-00000000aaaa");
     private static readonly Guid PlayerId = Guid.Parse("00000000-0000-0000-0000-00000000bbbb");
+    private readonly List<OutboxMessage> _published = [];
     private readonly Mock<IDungeonRunRepository> _repository = new();
     private readonly Mock<IDungeonProvider> _provider = new();
     private readonly ResolveEncounterCommandHandler _handler;
     private readonly GeneratedDungeon _dungeon = DungeonTestData.Arena(
-        ["#######", "#Hz...#", "#######"],
+        ["#######", "#Hzz..#", "#######"],
         new RoomBounds(1, 1, 5, 1)
     );
 
@@ -34,6 +37,9 @@ public sealed class ResolveEncounterCommandHandlerTests
                 provider.Get(It.IsAny<Seed>(), It.IsAny<DungeonSettings>(), It.IsAny<int>())
             )
             .Returns(_dungeon);
+        _repository
+            .Setup(repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()))
+            .Callback<OutboxMessage>(_published.Add);
         _handler = new ResolveEncounterCommandHandler(
             _repository.Object,
             _provider.Object,
@@ -54,7 +60,7 @@ public sealed class ResolveEncounterCommandHandlerTests
         );
 
         status.Should().Be("active");
-        run.Mobs.Should().OnlyContain(mob => !mob.IsActive);
+        run.Mobs.Should().HaveCount(2).And.OnlyContain(mob => !mob.IsActive);
         run.OpenEncounter.Should().BeNull();
         run.Participants.Single().CurrentHp.Should().Be(80);
     }
@@ -77,18 +83,15 @@ public sealed class ResolveEncounterCommandHandlerTests
     public async Task Handle_Lost_PublishesTheEndOfTheRunForPlayer()
     {
         DungeonRun run = RunInContact(new Dictionary<Guid, Guid> { [HeroId] = PlayerId });
-        OutboxMessage? published = null;
-        _repository
-            .Setup(repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()))
-            .Callback<OutboxMessage>(message => published = message);
 
         await _handler.Handle(
             Command(run, run.OpenEncounter!, Guid.NewGuid(), EncounterOutcome.Lost),
             TestContext.Current.CancellationToken
         );
 
-        published.Should().NotBeNull();
-        published!.RoutingKey.Should().Be("dungeon.dungeon-run-ended.v1");
+        var published = _published.Single(message =>
+            message.RoutingKey == "dungeon.dungeon-run-ended.v1"
+        );
         DungeonRunEnded ended = GameEventEnvelope.Parser.ParseFrom(published.Body).DungeonRunEnded;
         ended.GameSessionId.Should().Be(run.GameSessionId.ToString("D"));
         ended.Outcome.Should().Be(RunOutcome.Lost);
@@ -99,49 +102,70 @@ public sealed class ResolveEncounterCommandHandlerTests
             );
     }
 
-    [Fact]
-    public async Task Handle_LostAndReportedAgain_PublishesTheEndOnce()
+    [Theory]
+    [InlineData(EncounterOutcome.Won)]
+    [InlineData(EncounterOutcome.Lost)]
+    [InlineData(EncounterOutcome.Fled)]
+    public async Task Handle_ReplayedCombat_PublishesOncePerFightIncludingNonVictories(
+        EncounterOutcome outcome
+    )
     {
         DungeonRun run = RunInContact(new Dictionary<Guid, Guid> { [HeroId] = PlayerId });
-        ResolveEncounterCommand command = Command(
-            run,
-            run.OpenEncounter!,
-            Guid.NewGuid(),
-            EncounterOutcome.Lost
-        );
+        ResolveEncounterCommand command = Command(run, run.OpenEncounter!, Guid.NewGuid(), outcome);
 
         await _handler.Handle(command, TestContext.Current.CancellationToken);
         await _handler.Handle(command, TestContext.Current.CancellationToken);
 
-        _repository.Verify(
-            repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()),
-            Times.Once
+        _published.Should().HaveCount(outcome == EncounterOutcome.Lost ? 2 : 1);
+        var published = _published.Single(message =>
+            message.RoutingKey == "dungeon.combat-resolved.v1"
         );
+        var combat = CombatResolved.Parser.ParseFrom(published.Body);
+        combat.MessageId.Should().Be(published.MessageId.ToString());
+        combat.CombatId.Should().Be(command.CombatId.ToString());
+        combat.RunId.Should().Be(run.Id.ToString());
+        combat.GameSessionId.Should().Be(run.GameSessionId.ToString());
+        combat.Floor.Should().Be(1);
+        combat.DungeonLevel.Should().Be(1);
+        combat.OccurredAt.ToDateTimeOffset().Should().Be(DateTimeOffset.UnixEpoch);
+        combat.HasWon.Should().BeTrue();
+        combat.Won.Should().Be(outcome == EncounterOutcome.Won);
+        combat
+            .Participants.Should()
+            .ContainSingle(hero =>
+                hero.PlayerId == PlayerId.ToString() && hero.HeroId == HeroId.ToString()
+            );
+    }
+
+    [Fact]
+    public async Task Handle_OtherHeroInReport_RejectsBeforeResolvingOrPublishing()
+    {
+        DungeonRun run = RunInContact(new Dictionary<Guid, Guid> { [HeroId] = PlayerId });
+        var command = Command(run, run.OpenEncounter!, Guid.NewGuid(), EncounterOutcome.Won) with
+        {
+            Heroes = [new HeroFinalState(Guid.NewGuid(), 30, 0, false)],
+        };
+
+        Func<Task> act = () => _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<EncounterNotFoundException>();
+        run.OpenEncounter.Should().NotBeNull();
+        _published.Should().BeEmpty();
     }
 
     [Theory]
     [InlineData(EncounterOutcome.Won)]
     [InlineData(EncounterOutcome.Lost)]
-    public async Task Handle_RunStillActiveOrOwnersUnknown_PublishesNothing(
-        EncounterOutcome outcome
-    )
+    public async Task Handle_OwnersUnknown_PublishesNothing(EncounterOutcome outcome)
     {
-        // Won keeps the run active; Lost without owners comes from an older Player client.
-        DungeonRun run = RunInContact(
-            outcome == EncounterOutcome.Won
-                ? new Dictionary<Guid, Guid> { [HeroId] = PlayerId }
-                : null
-        );
+        DungeonRun run = RunInContact();
 
         await _handler.Handle(
             Command(run, run.OpenEncounter!, Guid.NewGuid(), outcome),
             TestContext.Current.CancellationToken
         );
 
-        _repository.Verify(
-            repository => repository.AddOutboxMessage(It.IsAny<OutboxMessage>()),
-            Times.Never
-        );
+        _published.Should().BeEmpty();
     }
 
     [Theory]
@@ -161,6 +185,25 @@ public sealed class ResolveEncounterCommandHandlerTests
 
         replayed.Should().Be(expectedStatus);
         run.Turn.Should().Be(turn);
+    }
+
+    [Fact]
+    public void Validate_ReportRequiresDistinctFightersAndASurvivorForVictory()
+    {
+        DungeonRun run = RunInContact();
+        var validator = new ResolveEncounterValidator();
+        var command = Command(run, run.OpenEncounter!, Guid.NewGuid(), EncounterOutcome.Won);
+        var hero = command.Heroes[0];
+        validator.Validate(command with { Heroes = [] }).IsValid.Should().BeFalse();
+        validator.Validate(command with { Heroes = [hero, hero] }).IsValid.Should().BeFalse();
+        validator
+            .Validate(command with { Heroes = [hero with { CurrentHp = 0 }] })
+            .IsValid.Should()
+            .BeFalse();
+        validator
+            .Validate(command with { Heroes = [hero with { KnockedOut = true }] })
+            .IsValid.Should()
+            .BeFalse();
     }
 
     [Fact]
@@ -216,7 +259,7 @@ public sealed class ResolveEncounterCommandHandlerTests
             Direction.East,
             _dungeon,
             MobRules.Default,
-            new EncounterRules(EncounterMode.Combat, 1, 6)
+            new EncounterRules(EncounterMode.Combat, 2, 6)
         );
         _repository
             .Setup(repository => repository.GetByIdAsync(run.Id, It.IsAny<CancellationToken>()))
