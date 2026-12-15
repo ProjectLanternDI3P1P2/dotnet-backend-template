@@ -41,7 +41,7 @@ public sealed class StartSessionCommandHandler(
 
         IReadOnlyList<DungeonParticipant> participants = session
             .Members.Where(member => member.MemberStatus == GameSessionMemberStatus.Active)
-            .Select(member => new DungeonParticipant(member.HeroId))
+            .Select(member => new DungeonParticipant(member.HeroId, member.Hero.PlayerId))
             .ToArray();
         if (participants.Count == 0)
             throw new ConflictException("A session requires at least one active hero.");
