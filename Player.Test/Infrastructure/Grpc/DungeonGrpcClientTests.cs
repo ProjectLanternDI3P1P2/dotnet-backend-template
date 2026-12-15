@@ -21,6 +21,8 @@ public sealed class DungeonGrpcClientTests
         Guid sessionId = Guid.NewGuid();
         Guid firstHeroId = Guid.NewGuid();
         Guid secondHeroId = Guid.NewGuid();
+        Guid firstPlayerId = Guid.NewGuid();
+        Guid secondPlayerId = Guid.NewGuid();
         Guid runId = Guid.NewGuid();
         const string seed = "A1B2C3D4E5F6G";
         var client = CreateClient(
@@ -34,7 +36,10 @@ public sealed class DungeonGrpcClientTests
         DungeonRun run = await dungeonClient.StartRunAsync(
             commandId,
             sessionId,
-            [new DungeonParticipant(firstHeroId), new DungeonParticipant(secondHeroId)],
+            [
+                new DungeonParticipant(firstHeroId, firstPlayerId),
+                new DungeonParticipant(secondHeroId, secondPlayerId),
+            ],
             seed,
             TestContext.Current.CancellationToken
         );
@@ -49,7 +54,9 @@ public sealed class DungeonGrpcClientTests
                         && request.Seed == seed
                         && request.Participants.Count == 2
                         && request.Participants[0].HeroId == firstHeroId.ToString()
+                        && request.Participants[0].PlayerId == firstPlayerId.ToString()
                         && request.Participants[1].HeroId == secondHeroId.ToString()
+                        && request.Participants[1].PlayerId == secondPlayerId.ToString()
                     ),
                     It.Is<CallOptions>(callOptions =>
                         callOptions.CancellationToken == TestContext.Current.CancellationToken
@@ -79,7 +86,7 @@ public sealed class DungeonGrpcClientTests
             dungeonClient.StartRunAsync(
                 Guid.NewGuid(),
                 Guid.NewGuid(),
-                [new DungeonParticipant(Guid.NewGuid())],
+                [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
                 seed: null,
                 cancellationToken: TestContext.Current.CancellationToken
             );
@@ -109,7 +116,7 @@ public sealed class DungeonGrpcClientTests
             dungeonClient.StartRunAsync(
                 Guid.NewGuid(),
                 Guid.NewGuid(),
-                [new DungeonParticipant(Guid.NewGuid())],
+                [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
                 seed: null,
                 cancellationToken: TestContext.Current.CancellationToken
             );

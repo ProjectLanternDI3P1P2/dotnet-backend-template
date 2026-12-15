@@ -97,7 +97,7 @@ public sealed class GameSessionHandlersTests
                     It.IsAny<Guid>(),
                     sessionId,
                     It.Is<IReadOnlyList<DungeonParticipant>>(party =>
-                        party.Single().HeroId == heroId
+                        party.Single() == new DungeonParticipant(heroId, playerId)
                     ),
                     "0KX4-M2T9-QZ7PA",
                     It.IsAny<CancellationToken>()

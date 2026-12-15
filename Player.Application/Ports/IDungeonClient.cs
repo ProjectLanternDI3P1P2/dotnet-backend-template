@@ -14,4 +14,4 @@ public interface IDungeonClient
 
 public sealed record DungeonRun(Guid Id, string Seed);
 
-public sealed record DungeonParticipant(Guid HeroId);
+public sealed record DungeonParticipant(Guid HeroId, Guid PlayerId);

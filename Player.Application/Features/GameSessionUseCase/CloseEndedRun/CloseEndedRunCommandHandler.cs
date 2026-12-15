@@ -1,0 +1,47 @@
+using Leaderboard.Contracts.Collection.V1;
+using MediatR;
+using Player.Domain.Entities;
+using Player.Domain.Enums;
+using Player.Domain.Repositories;
+using Player.Domain.Services;
+
+namespace Player.Application.Features.GameSessionUseCase.CloseEndedRun;
+
+/// <summary>
+/// Closes the session whose run is over and releases its heroes. Dungeon delivers the end at
+/// least once: an unknown session, another run or a session already closed changes nothing.
+/// </summary>
+public sealed class CloseEndedRunCommandHandler(IGameSessionRepository repository, IClock clock)
+    : IRequestHandler<CloseEndedRunCommand>
+{
+    public async Task Handle(CloseEndedRunCommand request, CancellationToken cancellationToken)
+    {
+        GameSession? session = await repository.GetByIdForUpdateAsync(
+            request.GameSessionId,
+            cancellationToken
+        );
+        if (session is null || session.DungeonRunId != request.DungeonRunId)
+            return;
+
+        (GameSessionStatus status, string cause) = request.Outcome switch
+        {
+            RunOutcome.Won => (GameSessionStatus.Completed, "Victory"),
+            RunOutcome.Lost => (GameSessionStatus.Failed, "Defeat"),
+            RunOutcome.Abandoned => (GameSessionStatus.Abandoned, "PlayerAbandoned"),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Outcome,
+                "A run ends won, lost or abandoned."
+            ),
+        };
+
+        GameSessionTermination.Close(
+            repository,
+            session,
+            status,
+            cause,
+            actor: "dungeon",
+            clock.UtcNow
+        );
+    }
+}
