@@ -6,12 +6,13 @@ using PlayerEntity = Player.Domain.Entities.Player;
 
 namespace Player.Test.Integration.Players;
 
-[Collection(PlayerEndpointCollection.Name)]
-public sealed class HeroRankingProfilesIntegrationTests(PlayerEndpointFixture fixture)
+public sealed class HeroRankingProfilesIntegrationTests
 {
     [Fact]
     public async Task InternalRead_ReturnsOnlyRequestedActiveHeroNamesAndClasses()
     {
+        await using var fixture = new PlayerEndpointFixture();
+        await fixture.InitializeAsync();
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         var player = new PlayerEntity { Id = Guid.NewGuid(), DisplayName = "Ranking player" };
         var heroClass = new HeroClass { Code = "warrior", Label = "Warrior" };
