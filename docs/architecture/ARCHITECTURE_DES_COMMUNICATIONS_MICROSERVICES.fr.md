@@ -113,7 +113,10 @@ sequenceDiagram
   H-->>C: Ack et StateChanged(snapshot)
 ```
 
-Les replicas Dungeon partagent leurs messages SignalR via un backplane Redis. Les groupes restent possédés par Dungeon et le protocole frontend ne dépend pas du pod qui porte la connexion WebSocket.
+Dungeon, Player et Combat partagent un backplane Redis avec un préfixe de canaux
+distinct pour chaque service. Les messages SignalR d'un groupe atteignent les
+clients connectés à chaque réplique du service qui possède le groupe. Traefik
+envoie la négociation et l'ouverture du WebSocket vers le même pod.
 
 ## 4. Échanges gRPC synchrones
 
@@ -322,5 +325,4 @@ lecture.
 
 ## 8. Non mis en place à l'initialisation
 
-- Pas de backplane Redis ni de Hub Dungeon/Combat multi-replica initialement.
 - Aucun join d'un `DungeonRun` actif et aucun abandon individuel.
