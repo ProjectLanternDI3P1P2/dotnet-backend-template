@@ -30,6 +30,16 @@ public sealed class HeroRepository(PlayerDbContext dbContext) : IHeroRepository
             .Take(10)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<HeroRankingProfile>> ListRankingProfilesAsync(
+        IReadOnlyCollection<Guid> heroIds,
+        CancellationToken cancellationToken
+    ) =>
+        await dbContext
+            .Heroes.AsNoTracking()
+            .Where(hero => !hero.IsDeleted && heroIds.Contains(hero.Id))
+            .Select(hero => new HeroRankingProfile(hero.Id, hero.Name, hero.ClassCode))
+            .ToListAsync(cancellationToken);
+
     public Task<Guid?> GetSelectedHeroIdAsync(Guid playerId, CancellationToken cancellationToken) =>
         dbContext
             .Players.AsNoTracking()
