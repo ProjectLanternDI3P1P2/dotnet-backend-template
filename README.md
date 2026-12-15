@@ -115,11 +115,14 @@ on their own workstation with a personal access token (classic) scoped to
 ## Running the stack
 
 ```bash
+cp .env.example .env   # once: the local RabbitMQ password, kept out of git
 docker compose up -d --build
 ```
 
 The API listens on <http://localhost:8080>, Postgres on host port 5433, and the
-RabbitMQ management UI on <http://localhost:15672> (`dungeon` / `dungeon`). Because
+RabbitMQ management UI on <http://localhost:15672> (`dungeon` / the password in `.env`).
+No password is committed: `appsettings.json` has none, and with `RabbitMq:Enabled`
+the service refuses to start until one is configured. Because
 `ASPNETCORE_ENVIRONMENT` is `Development`, the OpenAPI document is served at
 `/openapi/v1.json` and the Scalar UI at `/scalar`.
 
