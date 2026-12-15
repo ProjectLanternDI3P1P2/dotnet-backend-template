@@ -115,11 +115,14 @@ on their own workstation with a personal access token (classic) scoped to
 ## Running the stack
 
 ```bash
+cp .env.example .env   # once: the local RabbitMQ password, kept out of git
 docker compose up -d --build
 ```
 
 The API listens on <http://localhost:8080>, Postgres on host port 5433, and the
-RabbitMQ management UI on <http://localhost:15672> (`dungeon` / `dungeon`). Because
+RabbitMQ management UI on <http://localhost:15672> (`dungeon` / the password in `.env`).
+No password is committed: `appsettings.json` has none, and with `RabbitMq:Enabled`
+the service refuses to start until one is configured. Because
 `ASPNETCORE_ENVIRONMENT` is `Development`, the OpenAPI document is served at
 `/openapi/v1.json` and the Scalar UI at `/scalar`.
 
@@ -268,15 +271,15 @@ connection; it is never reset itself.
      long-lived branch, and `dev` is the one that matters (ADR-0005).
    - **Administration → Analysis method**: switch **Automatic Analysis off**.
      Left on, it competes with the scanner and every CI analysis fails.
-   - **Administration → New code**: number of days, 30.
+   - **Administration → New code**: previous version (ADR-0005).
 3. Add `SONAR_TOKEN` and `BOT_TOKEN` as secrets. `BOT_TOKEN`, not the default
    `GITHUB_TOKEN`: a pull request opened by the latter triggers no workflow, so
    the release pull request would never get a CI run.
 4. Set `dev` as the default branch and protect both `dev` and `main`. Required
    checks: `Lint / CSharpier`, `Test / dotnet test`, `Build / dotnet build`,
-   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`. **Not** `SonarQube Cloud scan`:
-   it is skipped on Dependabot pull requests, and a required check that never
-   runs blocks them forever. Keep "require linear history" **off**, or the merge
+   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`,
+   `SonarQube Cloud scan` (ADR-0037). The last one is skipped on Dependabot pull
+   requests, which GitHub counts as a success. Keep "require linear history" **off**, or the merge
    commits this flow depends on become impossible.
 5. Add one ruleset on `dev` and `main` allowing **merge commits** only, so the
    merge strategy is enforced rather than merely written down (ADR-0007). No
