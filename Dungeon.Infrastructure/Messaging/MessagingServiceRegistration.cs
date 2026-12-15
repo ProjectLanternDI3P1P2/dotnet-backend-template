@@ -32,6 +32,13 @@ public static class MessagingServiceRegistration
 
     private static void Validate(RabbitMqOptions options)
     {
+        // Refuse to start rather than fall back on a default password: a deployment that
+        // forgot its secret must fail at once, not connect with well-known credentials.
+        if (options.Enabled && string.IsNullOrWhiteSpace(options.Password))
+        {
+            throw new InvalidOperationException("RabbitMq:Password is required when enabled.");
+        }
+
         if (options.Port is < 1 or > 65535)
         {
             throw new InvalidOperationException("RabbitMq:Port must be between 1 and 65535.");
