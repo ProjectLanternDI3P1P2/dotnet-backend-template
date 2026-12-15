@@ -70,8 +70,8 @@ public sealed class GameSessionTransitionsTests
             .Throw<InvalidSessionTransitionException>()
             .Which;
         exception.SessionId.Should().Be(session.Id);
-        exception.Source.Should().Be(source);
-        exception.Target.Should().Be(target);
+        exception.SourceStatus.Should().Be(source);
+        exception.TargetStatus.Should().Be(target);
         session.Status.Should().Be(source);
         session.LastActiveAt.Should().BeNull();
         repository.Verify(x => x.AddTransition(It.IsAny<GameSessionTransition>()), Times.Never);

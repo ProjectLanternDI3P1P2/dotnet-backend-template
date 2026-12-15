@@ -10,6 +10,6 @@ public sealed class InvalidSessionTransitionException(
 ) : ConflictException($"Session '{sessionId}' cannot move from '{source}' to '{target}'.")
 {
     public Guid SessionId { get; } = sessionId;
-    public GameSessionStatus Source { get; } = source;
-    public GameSessionStatus Target { get; } = target;
+    public GameSessionStatus SourceStatus { get; } = source;
+    public GameSessionStatus TargetStatus { get; } = target;
 }
