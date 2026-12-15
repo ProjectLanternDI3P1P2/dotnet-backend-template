@@ -7,6 +7,7 @@ public sealed class Hero
     public string ClassCode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public int Level { get; set; }
+    public int DungeonLevel { get; set; } = 1;
     public int Strength { get; set; }
     public int Endurance { get; set; }
     public int Agility { get; set; }

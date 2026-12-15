@@ -11,7 +11,8 @@ public sealed record HeroSummary(
     DateTimeOffset CreatedAt,
     bool IsSelected,
     HeroAppearance Appearance,
-    HeroActiveSession? ActiveSession = null
+    HeroActiveSession? ActiveSession = null,
+    int DungeonLevel = 1
 )
 {
     /// <summary>
