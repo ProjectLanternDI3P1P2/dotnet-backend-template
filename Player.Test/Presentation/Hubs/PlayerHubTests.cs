@@ -51,6 +51,10 @@ public sealed class PlayerHubTests
                     null,
                     null,
                     null,
+                    DateTimeOffset.UtcNow,
+                    null,
+                    null,
+                    null,
                     false
                 )
             );

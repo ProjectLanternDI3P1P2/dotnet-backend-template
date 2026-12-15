@@ -2,6 +2,11 @@ using Player.Domain.Entities;
 
 namespace Player.Application.Features.GameSessionUseCase;
 
+/// <summary>
+/// What a participant reads of a session: its state, heroes, dungeon reference and timestamps.
+/// <see cref="FailureReason"/> holds the termination reason of any terminal state (victory,
+/// defeat, abandonment or failure) and stays null while the session is open.
+/// </summary>
 public sealed record GameSessionSnapshot(
     Guid SessionId,
     Guid CreatorPlayerId,
@@ -11,6 +16,10 @@ public sealed record GameSessionSnapshot(
     Guid? DungeonRunId,
     string? DungeonSeed,
     string? FailureReason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? LastActiveAt,
+    DateTimeOffset? EndedAt,
     bool AlreadyExists
 )
 {
@@ -24,6 +33,10 @@ public sealed record GameSessionSnapshot(
             session.DungeonRunId,
             session.DungeonSeed,
             session.TerminationReason,
+            session.CreatedAt,
+            session.StartedAt,
+            session.LastActiveAt,
+            session.EndedAt,
             alreadyExists
         );
 }

@@ -35,6 +35,7 @@ public sealed class GameSessionHandlersTests
         );
 
         result.State.Should().Be("Lobby");
+        result.CreatedAt.Should().Be(new DateTimeOffset(2026, 9, 30, 12, 0, 0, TimeSpan.Zero));
         result.DungeonRunId.Should().BeNull();
         result.CreatorPlayerId.Should().Be(playerId);
         result.Members.Should().ContainSingle(member => member.Id == heroId);
@@ -115,6 +116,8 @@ public sealed class GameSessionHandlersTests
         );
 
         result.State.Should().Be("Active");
+        result.StartedAt.Should().Be(new DateTimeOffset(2026, 9, 30, 12, 0, 0, TimeSpan.Zero));
+        result.LastActiveAt.Should().Be(result.StartedAt);
         result.DungeonRunId.Should().NotBeNull();
         repository.Verify(
             x =>
