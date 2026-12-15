@@ -21,6 +21,7 @@ public sealed class CreateDungeonRunCommandHandler(
 
     public async Task Handle(CreateDungeonRunCommand request, CancellationToken cancellationToken)
     {
+        await dungeonRunRepository.LockGameSessionAsync(request.GameSessionId, cancellationToken);
         DungeonRun? existing = await dungeonRunRepository.GetByIdAsync(
             request.RunId,
             cancellationToken
@@ -61,16 +62,24 @@ public sealed class CreateDungeonRunCommandHandler(
         // Generating here also proves the dungeon is valid before the run is stored.
         GeneratedDungeon dungeon = dungeonProvider.Get(seed, settings, generatorVersion);
 
-        await dungeonRunRepository.AddAsync(
-            DungeonRun.Start(
-                request.RunId,
-                request.GameSessionId,
-                dungeon,
-                clock.UtcNow,
-                request.HeroIds
-            ),
-            cancellationToken
+        DungeonRun run = DungeonRun.Start(
+            request.RunId,
+            request.GameSessionId,
+            dungeon,
+            clock.UtcNow,
+            request.HeroIds
         );
+        await dungeonRunRepository.AddAsync(run, cancellationToken);
+
+        // Older Player clients and sandbox runs lack the ownership needed by the contract.
+        if (
+            run.Participants.Count > 0
+            && request.PlayerIdsByHero is { } owners
+            && run.Participants.All(participant => owners.ContainsKey(participant.HeroId))
+        )
+        {
+            dungeonRunRepository.AddOutboxMessage(DungeonRunStartedMessage.Create(run, owners));
+        }
     }
 
     /// <summary>

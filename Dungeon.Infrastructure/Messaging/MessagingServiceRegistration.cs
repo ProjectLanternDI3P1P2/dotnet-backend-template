@@ -18,9 +18,16 @@ public static class MessagingServiceRegistration
         Validate(options);
         services.AddSingleton(Options.Create(options));
 
-        return options.Enabled
-            ? services.AddSingleton<IMessagePublisher, RabbitMqMessagePublisher>()
-            : services.AddSingleton<IMessagePublisher, NoOpMessagePublisher>();
+        if (!options.Enabled)
+            return services.AddSingleton<IMessagePublisher, NoOpMessagePublisher>();
+
+        return services
+            .AddSingleton<RabbitMqMessagePublisher>()
+            .AddSingleton<IMessagePublisher>(provider =>
+                provider.GetRequiredService<RabbitMqMessagePublisher>()
+            )
+            .AddScoped<OutboxDispatcher>()
+            .AddHostedService<OutboxPublisherWorker>();
     }
 
     private static void Validate(RabbitMqOptions options)

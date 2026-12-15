@@ -42,6 +42,10 @@ message CreateDungeonRunRequest {
 message DungeonRunParticipant {
   // RFC 4122 textual UUID of the hero, owned by Player.
   string hero_id = 1;
+
+  // RFC 4122 textual UUID of the player who owns the hero. An empty value
+  // is accepted from older clients, whose runs cannot be attributed in Leaderboard.
+  string player_id = 2;
 }
 
 message CreateDungeonRunResponse {
