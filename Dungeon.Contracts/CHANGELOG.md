@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v8.0.0...contracts-v9.0.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** persist run levels and publish accepted combat results ([944b10b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/944b10bf581c8a149b7d7557b5aaead5c079eb63))
+* **dungeon:** persist run levels and publish accepted combat results for progression ([7d2bc9f](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7d2bc9f3fdceef2e30a57c96e39013fe5eabba77))
+
 ## [8.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v7.0.0...contracts-v8.0.0) (2026-12-15)
 
 
