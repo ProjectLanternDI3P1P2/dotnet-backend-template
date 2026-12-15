@@ -22,6 +22,14 @@ public class SpawnMobCommandHandlerTests
         _dungeonRunRepositoryMock
             .Setup(repository => repository.GetByIdAsync(_run.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(_run);
+        _dungeonRunRepositoryMock
+            .Setup(repository =>
+                repository.TryRegisterCommandAsync(
+                    It.IsAny<DungeonCommandReceipt>(),
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync(true);
 
         _handler = new SpawnMobCommandHandler(
             _dungeonRunRepositoryMock.Object,
@@ -42,7 +50,7 @@ public class SpawnMobCommandHandlerTests
         // Act
         Func<Task> act = async () =>
             await _handler.Handle(
-                new SpawnMobCommand(_run.Id, kind, 1, 1),
+                new SpawnMobCommand(_run.Id, kind, 1, 1, Guid.NewGuid()),
                 TestContext.Current.CancellationToken
             );
 
@@ -65,7 +73,7 @@ public class SpawnMobCommandHandlerTests
         // Act
         Func<Task> act = async () =>
             await _handler.Handle(
-                new SpawnMobCommand(_run.Id, kind, 1, 1),
+                new SpawnMobCommand(_run.Id, kind, 1, 1, Guid.NewGuid()),
                 TestContext.Current.CancellationToken
             );
 

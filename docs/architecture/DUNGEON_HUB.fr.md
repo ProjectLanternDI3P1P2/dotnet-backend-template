@@ -74,13 +74,16 @@ const move = await connection.invoke("MoveHero", {
 
 ### `CommandId` et retries
 
-Chaque commande porte un `commandId` (UUID) choisi par le client. Si l'ack est
-perdu (coupure réseau), **renvoyer la même commande avec le même `commandId`** :
-le Hub renvoie la réponse déjà donnée sans rejouer le déplacement. Un nouveau
-déplacement = un nouveau `commandId`. Une commande refusée n'est pas mémorisée :
-la renvoyer la réévalue. Mémoire : 10 minutes, dans le pod qui a traité la commande.
-Un rejeu du même `commandId` sur un autre pod réexécute donc la commande ; ce cache devra
-passer dans Redis si les clients rejouent un jour les identifiants entre deux connexions.
+Chaque commande porte un `commandId` (UUID) choisi par le client. Si la connexion
+coupe avant la confirmation, renvoyer la même commande avec le même identifiant.
+Pour `MoveHero` et `SpawnMob`, PostgreSQL valide ensemble la modification du run
+et l'enregistrement de la commande. Après une reconnexion sur n'importe quel pod,
+un rejeu accepté renvoie l'état courant sans appliquer l'action une deuxième fois.
+
+Donner un nouvel identifiant à chaque nouvelle action. La réutilisation d'un
+identifiant avec d'autres paramètres sur le même run renvoie `conflict`. Une
+commande refusée par le jeu peut être réévaluée. `RetryEncounter` s'appuie sur
+l'identifiant de la rencontre pour éviter d'ouvrir deux combats.
 
 ## 3. Événement (serveur → client)
 

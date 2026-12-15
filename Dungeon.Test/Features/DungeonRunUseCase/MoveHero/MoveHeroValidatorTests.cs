@@ -15,7 +15,9 @@ public class MoveHeroValidatorTests
     public void Validate_KnownDirection_HasNoValidationErrors(string direction)
     {
         // Act
-        var result = _validator.TestValidate(new MoveHeroCommand(Guid.NewGuid(), direction));
+        var result = _validator.TestValidate(
+            new MoveHeroCommand(Guid.NewGuid(), direction, Guid.NewGuid())
+        );
 
         // Assert
         result.ShouldNotHaveAnyValidationErrors();
@@ -29,7 +31,9 @@ public class MoveHeroValidatorTests
     public void Validate_UnknownDirection_HasValidationErrorForDirection(string direction)
     {
         // Act
-        var result = _validator.TestValidate(new MoveHeroCommand(Guid.NewGuid(), direction));
+        var result = _validator.TestValidate(
+            new MoveHeroCommand(Guid.NewGuid(), direction, Guid.NewGuid())
+        );
 
         // Assert
         result.ShouldHaveValidationErrorFor(command => command.Direction);
@@ -39,7 +43,9 @@ public class MoveHeroValidatorTests
     public void Validate_EmptyRunId_HasValidationErrorForRunId()
     {
         // Act
-        var result = _validator.TestValidate(new MoveHeroCommand(Guid.Empty, "north"));
+        var result = _validator.TestValidate(
+            new MoveHeroCommand(Guid.Empty, "north", Guid.NewGuid())
+        );
 
         // Assert
         result.ShouldHaveValidationErrorFor(command => command.RunId);

@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using Dungeon.Presentation.Extensions.LogExtension;
 using Dungeon.Presentation.Grpc.Interceptors;
-using Dungeon.Presentation.Hubs;
 using Dungeon.Presentation.Middleware;
 using Microsoft.AspNetCore.ResponseCompression;
 using Serilog;
@@ -95,8 +94,6 @@ public static class BuilderExtension
                     )
             );
         }
-        builder.Services.AddMemoryCache();
-        builder.Services.AddSingleton<HubCommandCache>();
 
         ConfigureLogger(builder);
 
