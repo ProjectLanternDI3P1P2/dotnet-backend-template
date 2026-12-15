@@ -23,6 +23,24 @@ namespace Dungeon.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Dungeon.Domain.Entities.DungeonCommandReceipt", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CommandId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Request")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("RunId", "CommandId");
+
+                    b.ToTable("DungeonCommandReceipts", (string)null);
+                });
+
             modelBuilder.Entity("Dungeon.Domain.Entities.DungeonRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -181,6 +199,15 @@ namespace Dungeon.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Players");
+                });
+
+            modelBuilder.Entity("Dungeon.Domain.Entities.DungeonCommandReceipt", b =>
+                {
+                    b.HasOne("Dungeon.Domain.Entities.DungeonRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Dungeon.Domain.Entities.DungeonRun", b =>
