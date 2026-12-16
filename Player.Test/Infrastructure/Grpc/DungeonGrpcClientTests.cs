@@ -1,6 +1,5 @@
 using Dungeon.Contracts.V1;
 using FluentAssertions;
-using Google.Protobuf;
 using Grpc.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +61,8 @@ public sealed class DungeonGrpcClientTests
                     It.Is<CreateDungeonRunRequest>(request =>
                         request.CommandId == commandId.ToString()
                         && request.GameSessionId == sessionId.ToString()
+                        && request.RequestedByPlayerId == secondPlayerId.ToString()
+                        && request.CreatorPlayerId == secondPlayerId.ToString()
                         && request.Seed == seed
                         && request.DungeonLevel == 5
                         && request.Participants.Count == 2
@@ -80,7 +81,7 @@ public sealed class DungeonGrpcClientTests
     }
 
     [Fact]
-    public async Task StartRunAsync_WritesRequesterAndCreatorToTheirOwnProtobufFields()
+    public async Task StartRunAsync_KeepsRequesterAndCreatorDistinct()
     {
         DungeonRunStart start = SoloStart(1) with { RequestedByPlayerId = Guid.NewGuid() };
         var client = CreateClient(
@@ -93,21 +94,17 @@ public sealed class DungeonGrpcClientTests
 
         await dungeonClient.StartRunAsync(start, TestContext.Current.CancellationToken);
 
-        var request = (CreateDungeonRunRequest)client.Invocations.Single().Arguments[0];
-        using var input = new CodedInputStream(request.ToByteArray());
-        var identities = new Dictionary<int, string>();
-        uint tag;
-        while ((tag = input.ReadTag()) != 0)
-        {
-            int field = WireFormat.GetTagFieldNumber(tag);
-            if (field is 6 or 7)
-                identities.Add(field, input.ReadString());
-            else
-                input.SkipLastField();
-        }
-
-        identities[6].Should().Be(start.RequestedByPlayerId.ToString());
-        identities[7].Should().Be(start.CreatorPlayerId.ToString());
+        client.Verify(
+            service =>
+                service.CreateDungeonRunAsync(
+                    It.Is<CreateDungeonRunRequest>(request =>
+                        request.RequestedByPlayerId == start.RequestedByPlayerId.ToString()
+                        && request.CreatorPlayerId == start.CreatorPlayerId.ToString()
+                    ),
+                    It.IsAny<CallOptions>()
+                ),
+            Times.Once
+        );
     }
 
     [Theory]
