@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.10.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.9.1...v2.10.0) (2026-12-16)
+
+
+### Added
+
+* **dungeon:** expose the heroes' appearance read from Player ([c232936](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/c232936bbffda9ea8feeef6f8b1bbcd85c82d21f))
+
+
+### Fixed
+
+* **contracts:** require the generated Dungeon run identity properties ([66b2be7](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/66b2be77588addaf748bbe40def9b1a29d458a6c))
+* **contracts:** use the generated Dungeon run identity properties ([01af552](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/01af55243169d056722942d37cbd2bd5933a2b60))
+* **dungeon:** list the run heroes in the same order on every load ([b1cc87a](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/b1cc87a85bcbfc7a94ae03a428b8ebff3221ac23))
+
 ## [2.9.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.9.0...v2.9.1) (2026-12-16)
 
 
