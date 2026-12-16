@@ -16,7 +16,6 @@ public sealed class GameSessionTransitionsTests
     [InlineData(GameSessionStatus.Lobby, GameSessionStatus.Active)]
     [InlineData(GameSessionStatus.Active, GameSessionStatus.Paused)]
     [InlineData(GameSessionStatus.Paused, GameSessionStatus.Active)]
-    [InlineData(GameSessionStatus.Active, GameSessionStatus.Defeated)]
     public void Apply_AnAllowedTransition_ChangesTheStatusAndRecordsTheFact(
         GameSessionStatus source,
         GameSessionStatus target
@@ -50,9 +49,8 @@ public sealed class GameSessionTransitionsTests
     [InlineData(GameSessionStatus.Defeated, GameSessionStatus.Active)]
     [InlineData(GameSessionStatus.Failed, GameSessionStatus.Active)]
     [InlineData(GameSessionStatus.Abandoned, GameSessionStatus.Active)]
-    [InlineData(GameSessionStatus.Lobby, GameSessionStatus.Completed)]
     [InlineData(GameSessionStatus.Lobby, GameSessionStatus.Paused)]
-    [InlineData(GameSessionStatus.Paused, GameSessionStatus.Completed)]
+    [InlineData(GameSessionStatus.Paused, GameSessionStatus.Pending)]
     [InlineData(GameSessionStatus.Active, GameSessionStatus.Lobby)]
     public void Apply_AnInvalidTransition_IsRefusedAndLeavesTheSessionUntouched(
         GameSessionStatus source,
@@ -74,6 +72,27 @@ public sealed class GameSessionTransitionsTests
         exception.TargetStatus.Should().Be(target);
         session.Status.Should().Be(source);
         session.LastActiveAt.Should().BeNull();
+        repository.Verify(x => x.AddTransition(It.IsAny<GameSessionTransition>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(GameSessionStatus.Completed)]
+    [InlineData(GameSessionStatus.Defeated)]
+    [InlineData(GameSessionStatus.Abandoned)]
+    [InlineData(GameSessionStatus.Failed)]
+    public void Apply_ATerminalTarget_IsRefusedBecauseOnlyCloseEndsASession(
+        GameSessionStatus target
+    )
+    {
+        var repository = new Mock<IGameSessionRepository>();
+        GameSession session = SessionIn(GameSessionStatus.Active);
+
+        Action action = () =>
+            GameSessionTransitions.Apply(repository.Object, session, target, "Cause", "actor", Now);
+
+        action.Should().Throw<ArgumentException>();
+        session.Status.Should().Be(GameSessionStatus.Active);
+        session.EndedAt.Should().BeNull();
         repository.Verify(x => x.AddTransition(It.IsAny<GameSessionTransition>()), Times.Never);
     }
 

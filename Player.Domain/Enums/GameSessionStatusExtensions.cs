@@ -54,6 +54,8 @@ public static class GameSessionStatusExtensions
             GameSessionStatus.Paused =>
             [
                 GameSessionStatus.Active,
+                GameSessionStatus.Completed,
+                GameSessionStatus.Defeated,
                 GameSessionStatus.Abandoned,
                 GameSessionStatus.Failed,
             ],

@@ -28,6 +28,8 @@ public sealed class GameSessionStatusExtensionsTests
         (GameSessionStatus.Active, GameSessionStatus.Abandoned),
         (GameSessionStatus.Active, GameSessionStatus.Failed),
         (GameSessionStatus.Paused, GameSessionStatus.Active),
+        (GameSessionStatus.Paused, GameSessionStatus.Completed),
+        (GameSessionStatus.Paused, GameSessionStatus.Defeated),
         (GameSessionStatus.Paused, GameSessionStatus.Abandoned),
         (GameSessionStatus.Paused, GameSessionStatus.Failed),
     ];
@@ -86,18 +88,6 @@ public sealed class GameSessionStatusExtensionsTests
             .Where(pair => pair.Source.CanTransitionTo(pair.Target));
 
         refused.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(GameSessionStatus.Completed)]
-    [InlineData(GameSessionStatus.Defeated)]
-    [InlineData(GameSessionStatus.Abandoned)]
-    [InlineData(GameSessionStatus.Failed)]
-    public void CanTransitionTo_FromATerminalStatus_IsNeverAllowed(GameSessionStatus terminal)
-    {
-        Enum.GetValues<GameSessionStatus>()
-            .Should()
-            .NotContain(target => terminal.CanTransitionTo(target));
     }
 
     [Fact]

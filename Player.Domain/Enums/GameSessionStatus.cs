@@ -12,13 +12,19 @@ public enum GameSessionStatus
     /// <summary>The roster is being prepared. The heroes can still be changed.</summary>
     Lobby,
 
-    /// <summary>The start was requested and the dungeon run is not confirmed yet.</summary>
+    /// <summary>
+    /// The start was requested and the dungeon run is not confirmed yet. Part of the catalogue but
+    /// not produced yet: the start currently goes straight from the lobby to <see cref="Active"/>.
+    /// </summary>
     Pending,
 
     /// <summary>The dungeon run exists and the game is ongoing.</summary>
     Active,
 
-    /// <summary>The game is ongoing but suspended. The heroes stay engaged.</summary>
+    /// <summary>
+    /// The game is ongoing but suspended. The heroes stay engaged. Part of the catalogue but not
+    /// produced yet: no flow pauses a session today. A run can still end while paused.
+    /// </summary>
     Paused,
 
     /// <summary>Terminal: the dungeon was won.</summary>

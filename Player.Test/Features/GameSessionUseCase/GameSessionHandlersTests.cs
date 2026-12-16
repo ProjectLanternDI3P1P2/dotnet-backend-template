@@ -40,11 +40,17 @@ public sealed class GameSessionHandlersTests
         result.CreatorPlayerId.Should().Be(playerId);
         result.Members.Should().ContainSingle(member => member.Id == heroId);
         repository.Verify(
+            x => x.Add(It.Is<GameSession>(session => session.Status == GameSessionStatus.Lobby)),
+            Times.Once
+        );
+        repository.Verify(
             x =>
-                x.Add(
-                    It.Is<GameSession>(session =>
-                        session.Status == GameSessionStatus.Lobby
-                        && session.Transitions.Single().TargetStatus == GameSessionStatus.Lobby
+                x.AddTransition(
+                    It.Is<GameSessionTransition>(transition =>
+                        transition.SourceStatus == GameSessionStatus.None
+                        && transition.TargetStatus == GameSessionStatus.Lobby
+                        && transition.Cause == "LobbyCreated"
+                        && transition.Actor == "player"
                     )
                 ),
             Times.Once

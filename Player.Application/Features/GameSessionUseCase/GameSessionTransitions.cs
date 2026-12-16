@@ -12,8 +12,31 @@ namespace Player.Application.Features.GameSessionUseCase;
 /// </summary>
 public static class GameSessionTransitions
 {
+    /// <summary>
+    /// Moves the session to a non-terminal status. A terminal status also stamps the end of the
+    /// session and releases its heroes, so it only goes through <see cref="GameSessionTermination.Close"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The target is a terminal status.</exception>
     /// <exception cref="InvalidSessionTransitionException">The current status does not allow it.</exception>
-    public static void Apply(
+    public static GameSessionTransition Apply(
+        IGameSessionRepository repository,
+        GameSession session,
+        GameSessionStatus target,
+        string cause,
+        string actor,
+        DateTimeOffset now
+    )
+    {
+        if (target.IsTerminal())
+            throw new ArgumentException(
+                $"'{target}' ends the session: use {nameof(GameSessionTermination)}.{nameof(GameSessionTermination.Close)}.",
+                nameof(target)
+            );
+
+        return Move(repository, session, target, cause, actor, now);
+    }
+
+    internal static GameSessionTransition Move(
         IGameSessionRepository repository,
         GameSession session,
         GameSessionStatus target,
@@ -25,11 +48,14 @@ public static class GameSessionTransitions
         if (!session.Status.CanTransitionTo(target))
             throw new InvalidSessionTransitionException(session.Id, session.Status, target);
 
-        Record(repository, session, target, cause, actor, now);
+        return Record(repository, session, target, cause, actor, now);
     }
 
-    /// <summary>Changes the status and records the fact without checking the allowed transitions.</summary>
-    internal static void Record(
+    /// <summary>
+    /// Records a fact on the session without checking the allowed transitions. Used on its own
+    /// for facts that keep the status, such as a hero change inside the lobby.
+    /// </summary>
+    internal static GameSessionTransition Record(
         IGameSessionRepository repository,
         GameSession session,
         GameSessionStatus target,
@@ -38,19 +64,19 @@ public static class GameSessionTransitions
         DateTimeOffset now
     )
     {
-        repository.AddTransition(
-            new GameSessionTransition
-            {
-                Id = Guid.NewGuid(),
-                SessionId = session.Id,
-                SourceStatus = session.Status,
-                TargetStatus = target,
-                Cause = cause,
-                Actor = actor,
-                OccurredAt = now,
-            }
-        );
+        var transition = new GameSessionTransition
+        {
+            Id = Guid.NewGuid(),
+            SessionId = session.Id,
+            SourceStatus = session.Status,
+            TargetStatus = target,
+            Cause = cause,
+            Actor = actor,
+            OccurredAt = now,
+        };
+        repository.AddTransition(transition);
         session.Status = target;
         session.LastActiveAt = now;
+        return transition;
     }
 }

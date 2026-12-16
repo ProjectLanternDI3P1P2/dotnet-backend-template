@@ -28,7 +28,7 @@ public static class GameSessionTermination
         if (session.EndedAt is not null)
             return;
 
-        GameSessionTransitions.Apply(repository, session, terminalStatus, cause, actor, now);
+        GameSessionTransitions.Move(repository, session, terminalStatus, cause, actor, now);
         session.TerminationReason = cause;
         session.EndedAt = now;
 

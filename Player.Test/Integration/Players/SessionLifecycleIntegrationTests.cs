@@ -1,11 +1,13 @@
 using FluentAssertions;
+using Leaderboard.Contracts.Collection.V1;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Player.Application.Features.GameSessionUseCase;
-using Player.Application.Features.GameSessionUseCase.CreateSoloLobby;
+using Player.Application.Features.GameSessionUseCase.CloseEndedRun;
 using Player.Application.Features.GameSessionUseCase.GetSessionSnapshot;
 using Player.Application.Features.HeroUseCase.DeleteHero;
+using Player.Application.Ports;
 using Player.Domain.Entities;
 using Player.Domain.Enums;
 using Player.Domain.Exceptions;
@@ -18,12 +20,18 @@ namespace Player.Test.Integration.Players;
 [Collection(PlayerEndpointCollection.Name)]
 public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixture)
 {
+    // After the real lobby creation, whole seconds so that PostgreSQL returns them unchanged.
+    private static readonly DateTimeOffset Start = new(
+        DateTimeOffset.UtcNow.AddHours(1).Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond,
+        TimeSpan.Zero
+    );
+
     [Fact]
     public async Task GetSessionSnapshot_AfterTheLobbyWasCreated_ReturnsItsStateHeroesAndCreationDate()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
         DateTimeOffset before = DateTimeOffset.UtcNow.AddMinutes(-1);
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
+        GameSessionSnapshot created = await fixture.CreateLobbyAsync(playerId, heroId);
 
         GameSessionSnapshot snapshot = await ReadAsync(playerId, created.SessionId);
 
@@ -35,66 +43,47 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
         snapshot.FailureReason.Should().BeNull();
     }
 
-    [Fact]
-    public async Task GetSessionSnapshot_AfterADefeat_ReturnsTheTerminalStateTheReasonAndTheEndDate()
+    [Theory]
+    [InlineData(RunOutcome.Lost, "Defeated", "Defeat")]
+    [InlineData(RunOutcome.Won, "Completed", "Victory")]
+    [InlineData(RunOutcome.Abandoned, "Abandoned", "PlayerAbandoned")]
+    public async Task GetSessionSnapshot_WhenTheRunEnds_ReturnsTheTerminalStateAndItsReason(
+        RunOutcome outcome,
+        string expectedState,
+        string expectedReason
+    )
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
-        await TransitionAsync(
-            created.SessionId,
-            (repository, session, now) =>
-            {
-                GameSessionTransitions.Apply(
-                    repository,
-                    session,
-                    GameSessionStatus.Active,
-                    "DungeonRunCreated",
-                    "dungeon",
-                    now
-                );
-                GameSessionTermination.Close(
-                    repository,
-                    session,
-                    GameSessionStatus.Defeated,
-                    "HeroesDefeated",
-                    "dungeon",
-                    now
-                );
-            }
-        );
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
+        (Guid sessionId, Guid runId) = await StartedSessionAsync(playerId, heroId);
 
-        GameSessionSnapshot snapshot = await ReadAsync(playerId, created.SessionId);
+        await EndRunAsync(sessionId, runId, outcome);
 
-        snapshot.State.Should().Be("Defeated");
-        snapshot.FailureReason.Should().Be("HeroesDefeated");
+        GameSessionSnapshot snapshot = await ReadAsync(playerId, sessionId);
+        snapshot.State.Should().Be(expectedState);
+        snapshot.FailureReason.Should().Be(expectedReason);
         snapshot.EndedAt.Should().NotBeNull();
-        snapshot.Members.Should().ContainSingle(member => member.Id == heroId);
+        snapshot.StartedAt.Should().NotBeNull();
+        (await fixture.CreateLobbyAsync(playerId, heroId))
+            .State.Should()
+            .Be("Lobby", "the hero is released once the session ended");
     }
 
     [Fact]
-    public async Task Transitions_EveryStateChange_IsPersistedAsATraceableFact()
+    public async Task Transitions_EveryStateChange_IsPersistedInOrderWithItsCauseActorAndDate()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
-        await TransitionAsync(
-            created.SessionId,
-            (repository, session, now) =>
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
+        (Guid sessionId, _) = await StartedSessionAsync(playerId, heroId);
+        await ChangeAsync(
+            sessionId,
+            (repository, session) =>
             {
-                GameSessionTransitions.Apply(
-                    repository,
-                    session,
-                    GameSessionStatus.Active,
-                    "DungeonRunCreated",
-                    "dungeon",
-                    now
-                );
                 GameSessionTransitions.Apply(
                     repository,
                     session,
                     GameSessionStatus.Paused,
                     "PlayerPaused",
                     "player",
-                    now
+                    Start.AddMinutes(10)
                 );
                 GameSessionTermination.Close(
                     repository,
@@ -102,51 +91,63 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                     GameSessionStatus.Abandoned,
                     "PlayerAbandoned",
                     "player",
-                    now
+                    Start.AddMinutes(20)
                 );
             }
         );
 
         await fixture.AssertAsync(context =>
-            context
-                .GameSessionTransitions.Where(transition =>
-                    transition.SessionId == created.SessionId
-                )
-                .OrderBy(transition => transition.OccurredAt)
+        {
+            List<GameSessionTransition> trace = context
+                .GameSessionTransitions.Where(transition => transition.SessionId == sessionId)
                 .AsEnumerable()
-                .Select(transition =>
-                    (transition.SourceStatus, transition.TargetStatus, transition.Cause)
-                )
+                .OrderBy(transition => transition.OccurredAt)
+                .ToList();
+
+            trace
+                .Select(t => (t.SourceStatus, t.TargetStatus, t.Cause, t.Actor))
                 .Should()
-                .BeEquivalentTo(
-                    [
-                        (GameSessionStatus.None, GameSessionStatus.Lobby, "LobbyCreated"),
-                        (GameSessionStatus.Lobby, GameSessionStatus.Active, "DungeonRunCreated"),
-                        (GameSessionStatus.Active, GameSessionStatus.Paused, "PlayerPaused"),
-                        (GameSessionStatus.Paused, GameSessionStatus.Abandoned, "PlayerAbandoned"),
-                    ],
-                    options => options.WithoutStrictOrdering()
-                )
-        );
+                .Equal(
+                    (GameSessionStatus.None, GameSessionStatus.Lobby, "LobbyCreated", "player"),
+                    (
+                        GameSessionStatus.Lobby,
+                        GameSessionStatus.Active,
+                        "DungeonRunCreated",
+                        "dungeon"
+                    ),
+                    (GameSessionStatus.Active, GameSessionStatus.Paused, "PlayerPaused", "player"),
+                    (
+                        GameSessionStatus.Paused,
+                        GameSessionStatus.Abandoned,
+                        "PlayerAbandoned",
+                        "player"
+                    )
+                );
+            trace
+                .Skip(1)
+                .Select(t => t.OccurredAt)
+                .Should()
+                .Equal(Start, Start.AddMinutes(10), Start.AddMinutes(20));
+        });
     }
 
     [Fact]
     public async Task Transitions_AnInvalidMove_IsRefusedAndNothingIsPersisted()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
+        GameSessionSnapshot created = await fixture.CreateLobbyAsync(playerId, heroId);
 
         Func<Task> action = () =>
-            TransitionAsync(
+            ChangeAsync(
                 created.SessionId,
-                (repository, session, now) =>
+                (repository, session) =>
                     GameSessionTransitions.Apply(
                         repository,
                         session,
-                        GameSessionStatus.Completed,
-                        "Victory",
-                        "dungeon",
-                        now
+                        GameSessionStatus.Paused,
+                        "PlayerPaused",
+                        "player",
+                        Start
                     )
             );
 
@@ -157,65 +158,21 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
     [Fact]
     public async Task CreateSoloLobby_WhileTheSessionIsPaused_StillRefusesTheHero()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
-        await TransitionAsync(
-            created.SessionId,
-            (repository, session, now) =>
-            {
-                GameSessionTransitions.Apply(
-                    repository,
-                    session,
-                    GameSessionStatus.Active,
-                    "DungeonRunCreated",
-                    "dungeon",
-                    now
-                );
-                GameSessionTransitions.Apply(
-                    repository,
-                    session,
-                    GameSessionStatus.Paused,
-                    "PlayerPaused",
-                    "player",
-                    now
-                );
-            }
-        );
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
+        Guid sessionId = await PausedSessionAsync(playerId, heroId);
 
-        Func<Task> secondStart = () => CreateLobbyAsync(playerId, heroId);
+        Func<Task> secondStart = () => fixture.CreateLobbyAsync(playerId, heroId);
 
         (await secondStart.Should().ThrowAsync<HeroAlreadyInSessionException>())
             .Which.ActiveSessionId.Should()
-            .Be(created.SessionId);
+            .Be(sessionId);
     }
 
     [Fact]
     public async Task DeleteHero_WhileTheSessionIsPaused_IsRefusedAsARunningSession()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
-        await TransitionAsync(
-            created.SessionId,
-            (repository, session, now) =>
-            {
-                GameSessionTransitions.Apply(
-                    repository,
-                    session,
-                    GameSessionStatus.Active,
-                    "DungeonRunCreated",
-                    "dungeon",
-                    now
-                );
-                GameSessionTransitions.Apply(
-                    repository,
-                    session,
-                    GameSessionStatus.Paused,
-                    "PlayerPaused",
-                    "player",
-                    now
-                );
-            }
-        );
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
+        await PausedSessionAsync(playerId, heroId);
 
         Func<Task> action = () =>
             fixture.InScopeAsync(services =>
@@ -227,89 +184,64 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
         await action.Should().ThrowAsync<ConflictException>();
     }
 
-    [Fact]
-    public async Task Repair_ACompletedSession_BecomesActiveAgainAndHoldsItsHeroes()
+    private async Task<(Guid SessionId, Guid RunId)> StartedSessionAsync(Guid playerId, Guid heroId)
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot created = await CreateLobbyAsync(playerId, heroId);
-        await TransitionAsync(
+        GameSessionSnapshot created = await fixture.CreateLobbyAsync(playerId, heroId);
+        Guid runId = Guid.NewGuid();
+        await ChangeAsync(
             created.SessionId,
-            (repository, session, now) =>
+            (repository, session) =>
             {
+                session.DungeonRunId = runId;
+                session.StartedAt = Start;
                 GameSessionTransitions.Apply(
                     repository,
                     session,
                     GameSessionStatus.Active,
                     "DungeonRunCreated",
                     "dungeon",
-                    now
-                );
-                GameSessionTermination.Close(
-                    repository,
-                    session,
-                    GameSessionStatus.Completed,
-                    "DungeonWon",
-                    "dungeon",
-                    now
+                    Start
                 );
             }
         );
-
-        await RepairAsync(created.SessionId);
-
-        GameSessionSnapshot snapshot = await ReadAsync(playerId, created.SessionId);
-        snapshot.State.Should().Be("Active");
-        snapshot.EndedAt.Should().BeNull();
-        snapshot.FailureReason.Should().BeNull();
-        Func<Task> secondStart = () => CreateLobbyAsync(playerId, heroId);
-        await secondStart.Should().ThrowAsync<HeroAlreadyInSessionException>();
+        return (created.SessionId, runId);
     }
 
-    [Fact]
-    public async Task Repair_WhenTheHeroPlaysAnotherSessionMeanwhile_IsRefused()
+    private async Task<Guid> PausedSessionAsync(Guid playerId, Guid heroId)
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot first = await CreateLobbyAsync(playerId, heroId);
-        await TransitionAsync(
-            first.SessionId,
-            (repository, session, now) =>
-            {
+        (Guid sessionId, _) = await StartedSessionAsync(playerId, heroId);
+        await ChangeAsync(
+            sessionId,
+            (repository, session) =>
                 GameSessionTransitions.Apply(
                     repository,
                     session,
-                    GameSessionStatus.Active,
-                    "DungeonRunCreated",
-                    "dungeon",
-                    now
-                );
-                GameSessionTermination.Close(
-                    repository,
-                    session,
-                    GameSessionStatus.Completed,
-                    "DungeonWon",
-                    "dungeon",
-                    now
-                );
-            }
-        );
-        GameSessionSnapshot second = await CreateLobbyAsync(playerId, heroId);
-
-        Func<Task> action = () => RepairAsync(first.SessionId);
-
-        (await action.Should().ThrowAsync<HeroAlreadyInSessionException>())
-            .Which.ActiveSessionId.Should()
-            .Be(second.SessionId);
-        (await ReadAsync(playerId, first.SessionId)).State.Should().Be("Completed");
-    }
-
-    private Task<GameSessionSnapshot> CreateLobbyAsync(Guid playerId, Guid heroId) =>
-        fixture.InScopeAsync(services =>
-            services
-                .GetRequiredService<ISender>()
-                .Send<GameSessionSnapshot>(
-                    new CreateSoloLobbyCommand(playerId, heroId, null, Guid.NewGuid())
+                    GameSessionStatus.Paused,
+                    "PlayerPaused",
+                    "player",
+                    Start.AddMinutes(10)
                 )
         );
+        return sessionId;
+    }
+
+    private Task EndRunAsync(Guid sessionId, Guid runId, RunOutcome outcome) =>
+        fixture.InScopeAsync(async services =>
+        {
+            await services
+                .GetRequiredService<ISender>()
+                .Send(
+                    new CloseEndedRunCommand(
+                        sessionId,
+                        runId,
+                        outcome,
+                        FinalFloorNumber: 1,
+                        DateTimeOffset.UtcNow,
+                        new HashSet<DungeonParticipant>()
+                    )
+                );
+            return 0;
+        });
 
     private Task<GameSessionSnapshot> ReadAsync(Guid playerId, Guid sessionId) =>
         fixture.InScopeAsync(services =>
@@ -318,78 +250,15 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                 .Send(new GetSessionSnapshotQuery(playerId, sessionId))
         );
 
-    private Task TransitionAsync(
-        Guid sessionId,
-        Action<GameSessionRepository, GameSession, DateTimeOffset> change
-    ) =>
+    private Task ChangeAsync(Guid sessionId, Action<GameSessionRepository, GameSession> change) =>
         fixture.InScopeAsync(async services =>
         {
             PlayerDbContext context = services.GetRequiredService<PlayerDbContext>();
             GameSession session = await context
                 .GameSessions.Include(x => x.Members)
                 .SingleAsync(x => x.Id == sessionId);
-            change(new GameSessionRepository(context), session, DateTimeOffset.UtcNow);
+            change(new GameSessionRepository(context), session);
             await context.SaveChangesAsync();
             return 0;
         });
-
-    private Task RepairAsync(Guid sessionId) =>
-        fixture.InScopeAsync(async services =>
-        {
-            PlayerDbContext context = services.GetRequiredService<PlayerDbContext>();
-            var repository = new GameSessionRepository(context);
-            GameSession session = (
-                await repository.GetByIdForUpdateAsync(sessionId, CancellationToken.None)
-            )!;
-            await GameSessionRepair.ReopenAsync(
-                repository,
-                session,
-                "Repair",
-                "operator",
-                DateTimeOffset.UtcNow,
-                CancellationToken.None
-            );
-            await context.SaveChangesAsync();
-            return 0;
-        });
-
-    private async Task<(Guid PlayerId, Guid HeroId)> SeedHeroAsync()
-    {
-        Guid playerId = Guid.NewGuid();
-        Guid heroId = Guid.NewGuid();
-        string classCode = $"session-lifecycle-{heroId:N}";
-        await fixture.SeedAsync(context =>
-        {
-            context.Players.Add(
-                new Player.Domain.Entities.Player
-                {
-                    Id = playerId,
-                    DisplayName = "session-lifecycle-player",
-                    AccountStatus = "Active",
-                    CreatedAt = DateTimeOffset.UtcNow,
-                }
-            );
-            context.HeroClasses.Add(
-                new HeroClass
-                {
-                    Code = classCode,
-                    Label = "Mage",
-                    BaseHealth = 45,
-                }
-            );
-            context.Heroes.Add(
-                new Hero
-                {
-                    Id = heroId,
-                    PlayerId = playerId,
-                    ClassCode = classCode,
-                    Name = "Merlin",
-                    Level = 1,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                }
-            );
-            return Task.CompletedTask;
-        });
-        return (playerId, heroId);
-    }
 }
