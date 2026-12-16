@@ -3,6 +3,7 @@ using Dungeon.Application.Models;
 using Dungeon.Application.Ports;
 using Dungeon.Domain.Entities;
 using Dungeon.Domain.Repositories;
+using Dungeon.Domain.ValueObjects;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
 using Moq;
@@ -142,7 +143,7 @@ public class GetDungeonRunHeroesQueryHandlerTests
             Guid.NewGuid(),
             DungeonTestData.Generate(DungeonTestData.ReferenceSeed),
             DateTimeOffset.UtcNow,
-            heroIds
+            [.. heroIds.Select(heroId => new PartyMember(Guid.NewGuid(), heroId))]
         );
         _repositoryMock
             .Setup(repository => repository.GetByIdAsync(run.Id, It.IsAny<CancellationToken>()))

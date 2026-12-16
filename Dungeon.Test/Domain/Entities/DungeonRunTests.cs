@@ -33,7 +33,7 @@ public class DungeonRunTests
     }
 
     [Fact]
-    public void Start_WithAParty_KeepsEachHeroOnceInTheOrderGiven()
+    public void Start_SandboxHeroes_KeepsEachHeroOnceInTheOrderGiven()
     {
         // Arrange
         GeneratedDungeon dungeon = DungeonTestData.Generate(DungeonTestData.ReferenceSeed);
@@ -46,7 +46,7 @@ public class DungeonRunTests
             Guid.NewGuid(),
             dungeon,
             Now,
-            [first, second, first]
+            sandboxHeroIds: [first, second, first]
         );
 
         // Assert

@@ -29,6 +29,15 @@ public class CreateDungeonRunCommandHandlerTests
             )
             .Callback<DungeonRun, CancellationToken>((run, _) => _storedRun = run)
             .Returns(Task.CompletedTask);
+        // No hero is in an active run unless a test says otherwise.
+        _dungeonRunRepositoryMock
+            .Setup(repository =>
+                repository.FindHeroesInActiveRunAsync(
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync([]);
 
         _handler = new CreateDungeonRunCommandHandler(
             _dungeonRunRepositoryMock.Object,
@@ -58,23 +67,6 @@ public class CreateDungeonRunCommandHandlerTests
         _storedRun.RoomCount.Should().Be(40);
         _storedRun.StartedAt.Should().Be(Now);
         _storedRun.HeroPosition.Should().Be(DungeonTestData.Generate(freshSeed).Floors[0].Entrance);
-    }
-
-    [Fact]
-    public async Task Handle_PartyOfHeroes_StoresTheirIdsOnTheRun()
-    {
-        // Arrange: Player lists the heroes it starts the session with.
-        _seedGeneratorMock
-            .Setup(generator => generator.NewSeed())
-            .Returns(DungeonTestData.ReferenceSeed);
-        Guid[] heroIds = [Guid.NewGuid(), Guid.NewGuid()];
-        var command = new CreateDungeonRunCommand(Guid.NewGuid(), Guid.NewGuid(), null, heroIds);
-
-        // Act
-        await _handler.Handle(command, TestContext.Current.CancellationToken);
-
-        // Assert
-        _storedRun!.Participants.Select(participant => participant.HeroId).Should().Equal(heroIds);
     }
 
     [Fact]
@@ -147,9 +139,8 @@ public class CreateDungeonRunCommandHandlerTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             DungeonTestData.ReferenceSeed.ToString(),
-            [hero],
-            new Dictionary<Guid, Guid> { [hero] = Guid.NewGuid() },
-            5
+            [new PartyMember(Guid.NewGuid(), hero)],
+            DungeonLevel: 5
         );
 
         Func<Task> act = () => _handler.Handle(command, TestContext.Current.CancellationToken);
@@ -232,6 +223,172 @@ public class CreateDungeonRunCommandHandlerTests
 
         // Assert
         await act.Should().ThrowAsync<DungeonRunAlreadyExistsException>();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task Handle_PartyOfTheCreator_StoresOneRunWithTheWholeParty(int partySize)
+    {
+        // Arrange (AC-1.1): solo or a multiplayer party.
+        _seedGeneratorMock
+            .Setup(generator => generator.NewSeed())
+            .Returns(DungeonTestData.ReferenceSeed);
+        List<Guid> party = [.. Enumerable.Range(0, partySize).Select(_ => Guid.NewGuid())];
+        CreateDungeonRunCommand command = PartyCommand(party);
+
+        // Act
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        // Assert
+        _storedRun!.Id.Should().Be(command.RunId);
+        _storedRun.HeroIds.Should().Equal(party);
+        _storedRun.Participants.Select(participant => participant.HeroId).Should().Equal(party);
+        _dungeonRunRepositoryMock.Verify(
+            repository =>
+                repository.AddAsync(It.IsAny<DungeonRun>(), It.IsAny<CancellationToken>()),
+            Times.Once
+        );
+    }
+
+    [Fact]
+    public async Task Handle_CommandReplayedWithAnotherParty_KeepsTheLockedRoster()
+    {
+        // Arrange (AC-1.2, AC-1.4): the run exists; the replay tries to change its heroes.
+        List<Guid> party = [Guid.NewGuid(), Guid.NewGuid()];
+        DungeonRun existing = DungeonRun.Start(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            DungeonTestData.Generate(DungeonTestData.ReferenceSeed),
+            Now,
+            party.Select(heroId => new PartyMember(Guid.NewGuid(), heroId))
+        );
+        _dungeonRunRepositoryMock
+            .Setup(repository =>
+                repository.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(existing);
+
+        // Act
+        await _handler.Handle(
+            PartyCommand([Guid.NewGuid()], existing.Id, existing.GameSessionId),
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert
+        existing.HeroIds.Should().Equal(party);
+        _dungeonRunRepositoryMock.Verify(
+            repository =>
+                repository.AddAsync(It.IsAny<DungeonRun>(), It.IsAny<CancellationToken>()),
+            Times.Never
+        );
+        _dungeonRunRepositoryMock.Verify(
+            repository =>
+                repository.FindHeroesInActiveRunAsync(
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
+                    It.IsAny<CancellationToken>()
+                ),
+            Times.Never
+        );
+    }
+
+    [Fact]
+    public async Task Handle_HeroAlreadyInAnActiveRun_IsRejectedWithoutARun()
+    {
+        // Arrange (AC-1.5)
+        Guid busyHero = Guid.NewGuid();
+        _dungeonRunRepositoryMock
+            .Setup(repository =>
+                repository.FindHeroesInActiveRunAsync(
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync([busyHero]);
+
+        // Act
+        Func<Task> act = () =>
+            _handler.Handle(
+                PartyCommand([busyHero, Guid.NewGuid()]),
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        (await act.Should().ThrowAsync<HeroAlreadyInActiveRunException>())
+            .Which.Message.Should()
+            .Contain(busyHero.ToString());
+        _storedRun.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Handle_RequestNotFromTheSessionCreator_IsRejectedWithoutARun()
+    {
+        // Arrange (AC-1.6)
+        CreateDungeonRunCommand command = PartyCommand([Guid.NewGuid(), Guid.NewGuid()]) with
+        {
+            RequestedByPlayerId = Guid.NewGuid(),
+        };
+
+        // Act
+        Func<Task> act = () => _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        // Assert
+        await act.Should().ThrowAsync<NotSessionCreatorException>();
+        _storedRun.Should().BeNull();
+        _dungeonRunRepositoryMock.Verify(
+            repository => repository.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never
+        );
+    }
+
+    [Fact]
+    public async Task Handle_SandboxHeroes_FightWithoutBeingLockedInTheRun()
+    {
+        // Arrange: the development launcher names heroes but no player.
+        _seedGeneratorMock
+            .Setup(generator => generator.NewSeed())
+            .Returns(DungeonTestData.ReferenceSeed);
+        Guid heroId = Guid.NewGuid();
+
+        // Act
+        await _handler.Handle(
+            new CreateDungeonRunCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                SandboxHeroIds: [heroId]
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert
+        _storedRun!.Participants.Select(participant => participant.HeroId).Should().Equal(heroId);
+        _storedRun.HasRoster.Should().BeFalse();
+        _dungeonRunRepositoryMock.Verify(
+            repository =>
+                repository.FindHeroesInActiveRunAsync(
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
+                    It.IsAny<CancellationToken>()
+                ),
+            Times.Never
+        );
+    }
+
+    private static CreateDungeonRunCommand PartyCommand(
+        IReadOnlyList<Guid> heroIds,
+        Guid? runId = null,
+        Guid? gameSessionId = null
+    )
+    {
+        Guid creator = Guid.NewGuid();
+        return new CreateDungeonRunCommand(
+            runId ?? Guid.NewGuid(),
+            gameSessionId ?? Guid.NewGuid(),
+            null,
+            [.. heroIds.Select(heroId => new PartyMember(Guid.NewGuid(), heroId))],
+            creator,
+            creator
+        );
     }
 
     private static DungeonRun StartRun(Seed seed, DungeonSettings settings)

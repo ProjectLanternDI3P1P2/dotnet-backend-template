@@ -13,10 +13,14 @@ namespace Dungeon.Domain.Entities;
 /// </summary>
 public sealed class DungeonRun
 {
+    /// <summary>A solo run has one hero; a multiplayer party has at most four.</summary>
+    public const int MaximumPartySize = 4;
+
     private readonly List<RunMob> _mobs = [];
     private readonly List<RunParticipant> _participants = [];
     private readonly List<RunEncounter> _encounters = [];
     private List<int> _discoveredRoomIds = [];
+    private List<Guid> _heroIds = [];
     private byte[] _visitedTiles = [];
 
     // Required by EF Core.
@@ -25,6 +29,27 @@ public sealed class DungeonRun
     public Guid Id { get; private set; }
 
     public Guid GameSessionId { get; private set; }
+
+    /// <summary>
+    /// The heroes of the party, owned by Player: one for a solo run, up to
+    /// <see cref="MaximumPartySize"/> in multiplayer. Locked once the run starts: no hero
+    /// joins or leaves an active run (ADR-GLOB-011). Empty for a run started without a
+    /// roster, such as the REST sandbox.
+    /// </summary>
+    public IReadOnlyList<Guid> HeroIds => _heroIds;
+
+    /// <summary>
+    /// Whether the run was started with a locked party of players; the REST sandbox starts runs
+    /// without one, even when it names the heroes that fight.
+    /// </summary>
+    public bool HasRoster => _heroIds.Count > 0;
+
+    /// <summary>
+    /// Whether the player is in the locked party. Nobody joins a run after it starts, so a
+    /// player outside the party never becomes one (ADR-GLOB-011).
+    /// </summary>
+    public bool IsParticipant(Guid playerId) =>
+        HasRoster && _participants.Exists(member => member.PlayerId == playerId);
 
     /// <summary>Maximum personal dungeon level of the party when Player started this run.</summary>
     public int DungeonLevel { get; private set; }
@@ -80,7 +105,10 @@ public sealed class DungeonRun
 
     public Position HeroPosition => new(HeroX, HeroY);
 
-    /// <summary>The heroes of the party. Empty for a run started without Player (sandbox, dev).</summary>
+    /// <summary>
+    /// The heroes exploring the run and the hit points and mana they have left: those of the
+    /// locked party, or those the development launcher named for a run without a roster.
+    /// </summary>
     public IReadOnlyList<RunParticipant> Participants => _participants;
 
     /// <summary>Every encounter of the run, settled ones included.</summary>
@@ -99,18 +127,25 @@ public sealed class DungeonRun
 
     public DungeonSettings Settings => new(RoomCount, FloorCount);
 
+    /// <param name="party">The locked party, each player with their hero; none without a roster.</param>
+    /// <param name="sandboxHeroIds">
+    /// Heroes of a run without a roster (development launcher): they fight, but no player is
+    /// tied to them and they are not locked in the run. Ignored when there is a party.
+    /// </param>
+    /// <param name="dungeonLevel">The party maximum when Player started the run.</param>
     public static DungeonRun Start(
         Guid runId,
         Guid gameSessionId,
         GeneratedDungeon dungeon,
         DateTimeOffset startedAt,
-        IEnumerable<Guid>? heroIds = null,
-        IReadOnlyDictionary<Guid, Guid>? playerIdsByHero = null,
+        IEnumerable<PartyMember>? party = null,
+        IEnumerable<Guid>? sandboxHeroIds = null,
         int dungeonLevel = 1
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dungeonLevel);
         Position entrance = dungeon.Floors[0].Entrance;
+        List<PartyMember> members = party is null ? [] : [.. party];
 
         DungeonRun run = new()
         {
@@ -127,18 +162,22 @@ public sealed class DungeonRun
             HeroY = entrance.Y,
             Turn = 0,
             StartedAt = startedAt,
+            _heroIds = [.. members.Select(member => member.HeroId)],
         };
         run.ArriveOn(dungeon.Floors[0]);
-        foreach (Guid heroId in (heroIds ?? []).Distinct())
+        if (run.HasRoster)
         {
-            run._participants.Add(
-                RunParticipant.Join(
-                    heroId,
-                    playerIdsByHero?.TryGetValue(heroId, out Guid playerId) == true
-                        ? playerId
-                        : null
-                )
-            );
+            foreach (PartyMember member in members.DistinctBy(member => member.HeroId))
+            {
+                run._participants.Add(RunParticipant.Join(member.HeroId, member.PlayerId));
+            }
+        }
+        else
+        {
+            foreach (Guid heroId in (sandboxHeroIds ?? []).Distinct())
+            {
+                run._participants.Add(RunParticipant.Join(heroId));
+            }
         }
 
         return run;

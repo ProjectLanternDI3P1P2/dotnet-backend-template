@@ -52,7 +52,7 @@ public class DungeonRunControllerTests
         await CreateAsync(Environments.Development, [HeroA, Guid.Empty, HeroB, HeroA]);
 
         // Assert
-        _sent!.HeroIds.Should().Equal(HeroA, HeroB);
+        _sent!.SandboxHeroIds.Should().Equal(HeroA, HeroB);
     }
 
     [Theory]
@@ -65,7 +65,7 @@ public class DungeonRunControllerTests
         await CreateAsync(environmentName, [HeroA, HeroB]);
 
         // Assert
-        _sent!.HeroIds.Should().BeNull();
+        _sent!.SandboxHeroIds.Should().BeNull();
         _sent.GameSessionId.Should().Be(SessionId);
     }
 
@@ -81,7 +81,7 @@ public class DungeonRunControllerTests
         );
 
         // Assert
-        _sent!.HeroIds.Should().BeNull();
+        _sent!.SandboxHeroIds.Should().BeNull();
     }
 
     private Task CreateAsync(string environmentName, List<Guid>? heroIds)

@@ -1,13 +1,11 @@
 using Dungeon.Application.Features.DungeonUseCase;
+using Dungeon.Domain.Entities;
 using FluentValidation;
 
 namespace Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
 
 public class CreateDungeonRunValidator : AbstractValidator<CreateDungeonRunCommand>
 {
-    /// <summary>The largest party of a run: one hero per player, four players at most.</summary>
-    public const int MaxPartySize = 4;
-
     public CreateDungeonRunValidator()
     {
         RuleFor(command => command.RunId).NotEmpty().WithMessage("RunId is required.");
@@ -23,20 +21,32 @@ public class CreateDungeonRunValidator : AbstractValidator<CreateDungeonRunComma
             .When(command => command.Seed is not null)
             .WithMessage(SeedRules.InvalidSeedMessage);
 
-        RuleForEach(command => command.HeroIds)
-            .NotEmpty()
-            .WithMessage("HeroIds must not contain an empty id.");
+        When(
+            command => command.Participants is not null,
+            () =>
+            {
+                RuleFor(command => command.Participants!)
+                    .Must(party => party.Count is >= 1 and <= DungeonRun.MaximumPartySize)
+                    .WithMessage(
+                        $"A run needs 1 hero (solo) to {DungeonRun.MaximumPartySize} heroes (multiplayer)."
+                    )
+                    .Must(party => party.All(member => member.HeroId != Guid.Empty))
+                    .WithMessage("Every hero id must be a non-empty UUID.")
+                    .Must(party => party.All(member => member.PlayerId != Guid.Empty))
+                    .WithMessage("Every participant needs the non-empty UUID of its player.")
+                    .Must(party =>
+                        party.Select(member => member.HeroId).Distinct().Count() == party.Count
+                    )
+                    .WithMessage("Each hero is listed once.");
 
-        RuleFor(command => command.HeroIds)
-            .Must(heroIds => heroIds!.Distinct().Count() == heroIds!.Count)
-            .When(command => command.HeroIds is not null)
-            .WithMessage("HeroIds must list each hero once.");
+                RuleFor(command => command.RequestedByPlayerId)
+                    .NotEmpty()
+                    .WithMessage("RequestedByPlayerId is required with a roster.");
 
-        // Each hero costs one call to Player whenever the run is loaded (GetDungeonRunHeroes):
-        // a party is 1 to 4 players, so a longer list is refused instead of fanned out.
-        RuleFor(command => command.HeroIds!.Count)
-            .LessThanOrEqualTo(MaxPartySize)
-            .When(command => command.HeroIds is not null)
-            .WithMessage($"HeroIds must not list more than {MaxPartySize} heroes.");
+                RuleFor(command => command.CreatorPlayerId)
+                    .NotEmpty()
+                    .WithMessage("CreatorPlayerId is required with a roster.");
+            }
+        );
     }
 }
