@@ -21,6 +21,8 @@ public sealed class DungeonWebApplicationFactory(string connectionString)
                 {
                     ["ConnectionStrings:DefaultConnection"] = connectionString,
                     ["RabbitMq:Enabled"] = "false",
+                    // The sandbox runs of the tests have no party; runs with one stay locked.
+                    ["DungeonHub:AllowRunsWithoutRoster"] = "true",
                 }
             )
         );

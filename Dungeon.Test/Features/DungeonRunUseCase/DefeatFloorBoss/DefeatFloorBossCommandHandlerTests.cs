@@ -80,8 +80,7 @@ public class DefeatFloorBossCommandHandlerTests
             Guid.NewGuid(),
             _dungeon,
             DateTimeOffset.UtcNow,
-            [hero],
-            new Dictionary<Guid, Guid> { [hero] = Guid.NewGuid() }
+            [new PartyMember(Guid.NewGuid(), hero)]
         );
         _dungeonRunRepositoryMock
             .Setup(repository => repository.GetByIdAsync(run.Id, It.IsAny<CancellationToken>()))

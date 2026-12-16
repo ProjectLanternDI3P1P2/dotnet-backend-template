@@ -41,7 +41,7 @@ public sealed class DungeonRunController(
                 runId,
                 createDungeonRunDto.GameSessionId,
                 createDungeonRunDto.Seed,
-                PartyOf(createDungeonRunDto)
+                SandboxHeroIds: PartyOf(createDungeonRunDto)
             ),
             cancellationToken
         );

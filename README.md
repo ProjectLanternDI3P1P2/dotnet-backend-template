@@ -71,9 +71,11 @@ The internal gRPC endpoint exposes:
 
 - `DungeonRunService/CreateDungeonRun`: Player calls it when the creator of a game
   session starts it (ADR-GLOB-011). Dungeon generates the dungeon, starts the run
-  and answers its `run_id` and `seed`. The call is idempotent per game session: a
-  retry, with the same `command_id` or another one, returns the run the session
-  already has. Statuses and an example are in
+  for a party of 1 hero (solo) to 4 heroes (multiplayer), locked for the whole
+  run, and answers its `run_id`, `seed` and initial snapshot. Only the session
+  creator starts it, and a hero takes part in one active run at a time. The call
+  is idempotent per game session: a retry, with the same `command_id` or another
+  one, returns the run the session already has. Statuses and an example are in
   [Dungeon.Contracts/README.md](Dungeon.Contracts/README.md).
 - `DungeonPlayerService/GetPlayer`: the template example.
 

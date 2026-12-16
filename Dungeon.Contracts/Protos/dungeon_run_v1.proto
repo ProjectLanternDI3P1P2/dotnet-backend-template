@@ -12,14 +12,19 @@ option csharp_namespace = "Dungeon.Contracts.V1";
 // of a session starts it.
 service DungeonRunService {
   // Generates the dungeon of a game session and starts its run, the party at the
-  // foot of the ladder on the first floor.
+  // foot of the ladder on the first floor. A party is one hero (solo) to four
+  // heroes (multiplayer), locked for the whole run.
   //
   // Idempotent (ADR-0025): a game session has one run. Retrying the call, with the
   // same command_id or another one, returns the run already started for the
-  // session instead of generating a second dungeon. Safe to retry on a deadline.
+  // session, with its original party, instead of generating a second dungeon.
+  // Safe to retry on a deadline.
   //
-  // Errors: INVALID_ARGUMENT for a malformed request; ALREADY_EXISTS when
-  // command_id already started the run of another game session.
+  // Errors:
+  // - INVALID_ARGUMENT for a malformed request, or a party of 0 or more than 4 heroes;
+  // - PERMISSION_DENIED when requested_by_player_id is not the session creator;
+  // - FAILED_PRECONDITION when a hero of the party is already in an active run;
+  // - ALREADY_EXISTS when command_id already started the run of another game session.
   rpc CreateDungeonRun (CreateDungeonRunRequest) returns (CreateDungeonRunResponse);
 }
 
@@ -31,7 +36,9 @@ message CreateDungeonRunRequest {
   // RFC 4122 textual UUID of the Player game session the run belongs to.
   string game_session_id = 2;
 
-  // The heroes entering the dungeon. At least one, each listed once.
+  // The heroes entering the dungeon: 1 (solo) to 4 (multiplayer), each listed
+  // once. Locked once the run starts: no hero joins or leaves an active run, and
+  // a hero takes part in one active run at a time.
   repeated DungeonRunParticipant participants = 3;
 
   // Empty for a brand new dungeon. A seed of a previous run (13 base32
@@ -41,19 +48,27 @@ message CreateDungeonRunRequest {
   // Maximum of the heroes' personal dungeon levels at start. Positive when
   // supplied. An omitted level from older callers means 1.
   optional int32 dungeon_level = 5;
+
+  // RFC 4122 textual UUID of the player who asked to start the run.
+  string requested_by_player_id = 6;
+
+  // RFC 4122 textual UUID of the creator of the game session: only the creator
+  // starts its run.
+  string creator_player_id = 7;
 }
 
 message DungeonRunParticipant {
   // RFC 4122 textual UUID of the hero, owned by Player.
   string hero_id = 1;
 
-  // RFC 4122 textual UUID of the player who owns the hero. An empty value
-  // is accepted from older clients, whose runs cannot be attributed in Leaderboard.
+  // RFC 4122 textual UUID of the player who plays the hero: the X-User-Id the
+  // Gateway gives them. Required: only these players may join the run on the
+  // Dungeon hub, and Leaderboard attributes the run to them.
   string player_id = 2;
 }
 
 message CreateDungeonRunResponse {
-  // RFC 4122 textual UUID of the run, to keep on the game session.
+  // RFC 4122 textual UUID of the run (the DungeonId), to keep on the game session.
   string run_id = 1;
 
   // The seed of the generated dungeon (13 base32 characters).
@@ -61,4 +76,34 @@ message CreateDungeonRunResponse {
 
   // The actual, immutable level of this run, including on a retry.
   optional int32 dungeon_level = 3;
+
+  // The authoritative state of the run when the call returns.
+  DungeonRunSnapshot snapshot = 4;
+}
+
+// The initial, authoritative state of a run, shared by the whole party.
+message DungeonRunSnapshot {
+  // RFC 4122 textual UUID of the run.
+  string run_id = 1;
+
+  // RFC 4122 textual UUID of the game session the run belongs to.
+  string game_session_id = 2;
+
+  // "active", "won", "lost" or "abandoned".
+  string status = 3;
+
+  // Zero-based floor the party stands on.
+  int32 current_floor = 4;
+
+  // Number of accepted actions so far; 0 for a run just started.
+  int32 turn = 5;
+
+  // The locked party, in the order Player sent it.
+  repeated string hero_ids = 6;
+
+  // When the run started, ISO 8601 in UTC.
+  string started_at = 7;
+
+  // The room the party stands in; absent in a corridor or a doorway.
+  optional int32 current_room_id = 8;
 }

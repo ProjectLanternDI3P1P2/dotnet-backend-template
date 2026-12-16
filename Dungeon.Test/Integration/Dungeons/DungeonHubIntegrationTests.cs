@@ -81,6 +81,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         GetDungeonRunByIdResult run = await CreateRunAsync();
         (string direction, int dx, int dy) = await FindFloorStepAsync(run);
         Guid commandId = Guid.NewGuid();
+        await JoinAsync(run.Id);
 
         // Act
         await MoveAsync(commandId, run.Id, direction);
@@ -100,10 +101,13 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         GetDungeonRunByIdResult run = await CreateRunAsync();
         (string direction, int dx, int dy) = await FindFloorStepAsync(run);
         var request = new MoveHeroRequest(Guid.NewGuid(), run.Id, direction);
+        await JoinAsync(run.Id);
 
         DungeonCommandResult first = await MoveAsync(Connection, request);
         using var secondHost = new DungeonWebApplicationFactory(database!.ConnectionString);
         await using HubConnection secondConnection = await ConnectAsync(secondHost);
+        // The second host knows nothing of the first connection: the player joins there too.
+        await JoinAsync(secondConnection, run.Id);
         DungeonCommandResult replay = await MoveAsync(secondConnection, request);
 
         first.Accepted.Should().BeTrue();
@@ -122,6 +126,8 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         var request = new MoveHeroRequest(Guid.NewGuid(), run.Id, direction);
         using var secondHost = new DungeonWebApplicationFactory(database!.ConnectionString);
         await using HubConnection secondConnection = await ConnectAsync(secondHost);
+        await JoinAsync(run.Id);
+        await JoinAsync(secondConnection, run.Id);
 
         DungeonCommandResult[] results = await Task.WhenAll(
             MoveAsync(Connection, request),
@@ -141,6 +147,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         GetDungeonRunByIdResult run = await CreateRunAsync();
         (string direction, _, _) = await FindFloorStepAsync(run);
         Guid commandId = Guid.NewGuid();
+        await JoinAsync(run.Id);
 
         DungeonCommandResult first = await MoveAsync(commandId, run.Id, direction);
         DungeonCommandResult conflict = await MoveAsync(
@@ -162,6 +169,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         GetDungeonRunByIdResult run = await CreateRunAsync();
         (string direction, int dx, int dy) = await FindFloorStepAsync(run);
         int width = (await GetMapAsync(run)).Width;
+        await JoinAsync(run.Id);
         await MoveAsync(Guid.NewGuid(), run.Id, direction);
 
         // Act: what a reloaded page gets back, read from the database.
@@ -182,6 +190,7 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
     {
         // Arrange
         GetDungeonRunByIdResult run = await CreateRunAsync();
+        await JoinAsync(run.Id);
 
         // Act
         DungeonCommandResult result = await MoveAsync(Guid.NewGuid(), run.Id, "up");
@@ -252,7 +261,13 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
     }
 
     private Task<DungeonCommandResult> JoinAsync(Guid dungeonId) =>
-        Connection.InvokeAsync<DungeonCommandResult>(
+        JoinAsync(Connection, dungeonId);
+
+    private static Task<DungeonCommandResult> JoinAsync(
+        HubConnection hubConnection,
+        Guid dungeonId
+    ) =>
+        hubConnection.InvokeAsync<DungeonCommandResult>(
             nameof(DungeonHub.JoinDungeon),
             new JoinDungeonRequest(dungeonId),
             TestContext.Current.CancellationToken

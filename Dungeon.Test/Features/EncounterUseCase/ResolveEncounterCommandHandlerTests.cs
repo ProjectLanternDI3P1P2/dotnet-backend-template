@@ -252,8 +252,8 @@ public sealed class ResolveEncounterCommandHandlerTests
             Guid.NewGuid(),
             _dungeon,
             DateTimeOffset.UtcNow,
-            [HeroId],
-            playerIdsByHero
+            playerIdsByHero?.Select(owner => new PartyMember(owner.Value, owner.Key)),
+            playerIdsByHero is null ? [HeroId] : null
         );
         run.MoveHero(
             Direction.East,
