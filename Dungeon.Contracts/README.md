@@ -44,9 +44,10 @@ and the initial `snapshot` of the run.
   Older clients can omit this field. In that case the server uses 1.
   A retried call returns the original level even if a different level was sent.
 - `seed`: empty for a new dungeon, or a seed of a previous run to replay it.
-- `requested_by_player_id`: the player who asked to start the run (UUID).
-- `creator_player_id`: the creator of the game session (UUID). Player checks that
-  the creator starts the session; Dungeon refuses it again when the two differ.
+- `requested_by_player_id` (field 6, required string) is the authenticated
+  player's UUID.
+- `creator_player_id` (field 7, required string) is the session creator's UUID
+  from Player's stored session. Dungeon rejects the start if the IDs differ.
 
 The response `snapshot` holds the `run_id`, the `game_session_id`, the `status`
 (`active`), the `current_floor`, the `turn` (0), the locked `hero_ids`, the
@@ -67,6 +68,14 @@ both are echoed in the response trailers and carried by every Dungeon log.
 | `FAILED_PRECONDITION` | A hero of the party is already in an active run; the detail lists them. |
 | `ALREADY_EXISTS` | `command_id` already started the run of another game session. |
 | `UNAVAILABLE`, `DEADLINE_EXCEEDED` | Transient: retry with the same `command_id`. |
+
+**Rollout.** Deploy Player with support for both fields before deploying the
+Dungeon server that requires them. Older servers ignore the additional fields.
+The published `Dungeon.Contracts` 9.0.0 client lacks the two properties used
+below. Player can send both as Protobuf strings by field number until it
+upgrades to a package generated from the [updated schema](Protos/dungeon_run_v1.proto).
+Omitting either ID returns `INVALID_ARGUMENT` before Dungeon stores a run or
+queues its start event.
 
 ```csharp
 var client = new DungeonRunService.DungeonRunServiceClient(channel);
