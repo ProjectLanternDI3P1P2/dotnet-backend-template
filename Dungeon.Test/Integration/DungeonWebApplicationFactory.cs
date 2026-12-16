@@ -11,10 +11,8 @@ using Microsoft.Extensions.Options;
 
 namespace Dungeon.Test.Integration;
 
-public sealed class DungeonWebApplicationFactory(
-    string connectionString,
-    Action<IServiceCollection>? configureServices = null
-) : WebApplicationFactory<Program>
+public sealed class DungeonWebApplicationFactory(string connectionString)
+    : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -46,7 +44,6 @@ public sealed class DungeonWebApplicationFactory(
             services.AddSingleton<IHeroAppearanceClient>(provider =>
                 provider.GetRequiredService<FakeHeroAppearanceClient>()
             );
-            configureServices?.Invoke(services);
         });
     }
 }

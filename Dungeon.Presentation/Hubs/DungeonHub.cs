@@ -55,13 +55,13 @@ public sealed class DungeonHub(
 
     public async Task<DungeonCommandResult> JoinDungeon(JoinDungeonRequest request)
     {
-        string? userId = GetUserId();
+        Guid? playerId = GetPlayerId();
         using IDisposable dungeonScope = LogContext.PushProperty("DungeonId", request.DungeonId);
-        using IDisposable userScope = LogContext.PushProperty("UserId", userId);
+        using IDisposable playerScope = LogContext.PushProperty("PlayerId", playerId);
         logger.Information(
-            "Connection {ConnectionId} of user {UserId} joins dungeon run {DungeonId}.",
+            "Connection {ConnectionId} of player {PlayerId} joins dungeon run {DungeonId}.",
             Context.ConnectionId,
-            userId,
+            playerId,
             request.DungeonId
         );
 
@@ -71,7 +71,7 @@ public sealed class DungeonHub(
             await mediator.Send(
                 new AuthorizeDungeonRunAccessQuery(
                     request.DungeonId,
-                    userId,
+                    playerId,
                     options.Value.AllowRunsWithoutRoster
                 ),
                 Context.ConnectionAborted
@@ -179,7 +179,7 @@ public sealed class DungeonHub(
 
         using IDisposable commandScope = LogContext.PushProperty("CommandId", commandId);
         using IDisposable dungeonScope = LogContext.PushProperty("DungeonId", dungeonId);
-        using IDisposable userScope = LogContext.PushProperty("UserId", GetUserId());
+        using IDisposable playerScope = LogContext.PushProperty("PlayerId", GetPlayerId());
 
         // Joining authorized the connection for this run only: a command naming another run,
         // even one the player belongs to, is refused before it reaches the run.
@@ -327,13 +327,12 @@ public sealed class DungeonHub(
 
     private string? GetUserId()
     {
-        string? userId = Context
-            .GetHttpContext()
-            ?.Request.Headers[UserIdHeader]
-            .FirstOrDefault()
-            ?.Trim();
+        string? userId = Context.GetHttpContext()?.Request.Headers[UserIdHeader];
         return string.IsNullOrWhiteSpace(userId) ? null : userId;
     }
+
+    /// <summary>The player of the connection; null without a valid <c>X-User-Id</c>.</summary>
+    private Guid? GetPlayerId() => Guid.TryParse(GetUserId(), out Guid id) ? id : null;
 
     private HashSet<Guid> JoinedRuns
     {
