@@ -9,9 +9,10 @@ Configure the organisation's GitHub Packages NuGet source, then pin a released
 version of the package. Version 10.0.0 exposes the requester and creator
 properties on `CreateDungeonRunRequest` and the initial run snapshot on
 `CreateDungeonRunResponse`.
+Version 10.1.0 adds `AbandonDungeonRun` for the owning Player service.
 
 ```xml
-<PackageReference Include="Dungeon.Contracts" Version="[10.0.0]" />
+<PackageReference Include="Dungeon.Contracts" Version="[10.1.0]" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client` (or

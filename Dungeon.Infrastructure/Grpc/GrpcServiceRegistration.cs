@@ -50,6 +50,9 @@ public static class GrpcServiceRegistration
             .Services.AddGrpcClient<PlayerHeroService.PlayerHeroServiceClient>(options =>
                 options.Address = new Uri(playerGrpcClientOptions.Address)
             )
+            .Services.AddGrpcClient<PlayerIdentityService.PlayerIdentityServiceClient>(options =>
+                options.Address = new Uri(playerGrpcClientOptions.Address)
+            )
             .Services.AddGrpcClient<RewardLootService.RewardLootServiceClient>(options =>
                 options.Address = new Uri(rewardGrpcClientOptions.Address)
             );
