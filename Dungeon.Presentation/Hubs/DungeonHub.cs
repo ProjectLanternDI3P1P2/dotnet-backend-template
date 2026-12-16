@@ -65,34 +65,31 @@ public sealed class DungeonHub(
             request.DungeonId
         );
 
-        return await RefuseOnErrorAsync(
-            commandId: null,
-            async () =>
-            {
-                // Before any state is read: a refused player learns nothing about the run.
-                await mediator.Send(
-                    new AuthorizeDungeonRunAccessQuery(
-                        request.DungeonId,
-                        playerId,
-                        options.Value.AllowRunsWithoutRoster
-                    ),
-                    Context.ConnectionAborted
-                );
-                // A fight left pending or failed (Combat was down) is asked again on reconnect.
-                (GetDungeonRunByIdResult snapshot, _) = await ReadSnapshotStartingPendingFightAsync(
-                    request.DungeonId
-                );
-                // Only once the run is known, so that a refused join leaves no group behind.
-                // The group name is built here from the run, never sent by the client.
-                await Groups.AddToGroupAsync(
-                    Context.ConnectionId,
-                    GroupName(request.DungeonId),
-                    Context.ConnectionAborted
-                );
-                JoinedRuns.Add(request.DungeonId);
-                return DungeonCommandResult.Accept(null, snapshot);
-            }
-        );
+        return await RefuseOnErrorAsync(commandId: null, async () =>
+        {
+            // Before any state is read: a refused player learns nothing about the run.
+            await mediator.Send(
+                new AuthorizeDungeonRunAccessQuery(
+                    request.DungeonId,
+                    playerId,
+                    options.Value.AllowRunsWithoutRoster
+                ),
+                Context.ConnectionAborted
+            );
+            // A fight left pending or failed (Combat was down) is asked again on reconnect.
+            (GetDungeonRunByIdResult snapshot, _) = await ReadSnapshotStartingPendingFightAsync(
+                request.DungeonId
+            );
+            // Only once the run is known, so that a refused join leaves no group behind.
+            // The group name is built here from the run, never sent by the client.
+            await Groups.AddToGroupAsync(
+                Context.ConnectionId,
+                GroupName(request.DungeonId),
+                Context.ConnectionAborted
+            );
+            JoinedRuns.Add(request.DungeonId);
+            return DungeonCommandResult.Accept(null, snapshot);
+        });
     }
 
     public Task<DungeonCommandResult> MoveHero(MoveHeroRequest request)
@@ -201,25 +198,22 @@ public sealed class DungeonHub(
             );
         }
 
-        return await RefuseOnErrorAsync(
-            commandId,
-            async () =>
+        return await RefuseOnErrorAsync(commandId, async () =>
+        {
+            bool shouldBroadcast =
+                command is null || await mediator.Send(command, Context.ConnectionAborted);
+
+            // Combat still runs after commit. A replay can recover an encounter whose
+            // original request was interrupted between commit and the call to Combat.
+            (GetDungeonRunByIdResult snapshot, bool attemptedCombat) =
+                await ReadSnapshotStartingPendingFightAsync(dungeonId);
+            if (shouldBroadcast || attemptedCombat)
             {
-                bool shouldBroadcast =
-                    command is null || await mediator.Send(command, Context.ConnectionAborted);
-
-                // Combat still runs after commit. A replay can recover an encounter whose
-                // original request was interrupted between commit and the call to Combat.
-                (GetDungeonRunByIdResult snapshot, bool attemptedCombat) =
-                    await ReadSnapshotStartingPendingFightAsync(dungeonId);
-                if (shouldBroadcast || attemptedCombat)
-                {
-                    await Clients.Group(GroupName(dungeonId)).DungeonStateChanged(snapshot);
-                }
-
-                return DungeonCommandResult.Accept(commandId, snapshot);
+                await Clients.Group(GroupName(dungeonId)).DungeonStateChanged(snapshot);
             }
-        );
+
+            return DungeonCommandResult.Accept(commandId, snapshot);
+        });
     }
 
     /// <summary>
