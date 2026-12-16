@@ -52,10 +52,18 @@ public static class GameSessionTransitions
     }
 
     /// <summary>
-    /// Records a fact on the session without checking the allowed transitions. Used on its own
-    /// for facts that keep the status, such as a hero change inside the lobby.
+    /// Records a fact that keeps the status, such as a hero change inside the lobby: the audit
+    /// shows the current status as both source and target.
     /// </summary>
-    internal static GameSessionTransition Record(
+    internal static GameSessionTransition RecordWithoutChange(
+        IGameSessionRepository repository,
+        GameSession session,
+        string cause,
+        string actor,
+        DateTimeOffset now
+    ) => Record(repository, session, session.Status, cause, actor, now);
+
+    private static GameSessionTransition Record(
         IGameSessionRepository repository,
         GameSession session,
         GameSessionStatus target,

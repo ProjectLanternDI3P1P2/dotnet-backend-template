@@ -74,10 +74,9 @@ public sealed class ChangeSessionHeroCommandHandler(IGameSessionRepository repos
             };
             session.Members.Add(replacement);
             repository.AddMember(replacement);
-            GameSessionTransitions.Record(
+            GameSessionTransitions.RecordWithoutChange(
                 repository,
                 session,
-                GameSessionStatus.Lobby,
                 cause: "HeroChanged",
                 actor: "player",
                 now

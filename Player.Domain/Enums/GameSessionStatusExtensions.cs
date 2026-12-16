@@ -11,7 +11,7 @@ public static class GameSessionStatusExtensions
         GameSessionStatus.Paused,
     ];
 
-    /// <summary>A terminal session no longer holds its heroes and only a repair reopens it.</summary>
+    /// <summary>A terminal session no longer holds its heroes and never leaves its state.</summary>
     public static bool IsTerminal(this GameSessionStatus status) =>
         status
             is GameSessionStatus.Completed
