@@ -597,6 +597,45 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AbandonDungeonRun_Replayed_EndsTheRunOnceAndFreesTheHero()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Guid heroId = Guid.NewGuid();
+        CreateDungeonRunRequest start = Request(Guid.NewGuid(), Guid.NewGuid(), [heroId]);
+        CreateDungeonRunResponse run = await Client.CreateDungeonRunAsync(
+            start,
+            cancellationToken: token
+        );
+        AbandonDungeonRunRequest abandon = new()
+        {
+            GameSessionId = start.GameSessionId,
+            RunId = run.RunId,
+        };
+
+        (await Client.AbandonDungeonRunAsync(abandon, cancellationToken: token))
+            .Abandoned.Should()
+            .BeTrue();
+        (await Client.AbandonDungeonRunAsync(abandon, cancellationToken: token))
+            .Abandoned.Should()
+            .BeTrue();
+        CreateDungeonRunResponse next = await Client.CreateDungeonRunAsync(
+            Request(Guid.NewGuid(), Guid.NewGuid(), [heroId]),
+            cancellationToken: token
+        );
+        next.RunId.Should().NotBe(run.RunId);
+
+        await using var scope = factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
+        var ended = await db.OutboxMessages.SingleAsync(
+            message => message.RoutingKey == "dungeon.dungeon-run-ended.v1",
+            token
+        );
+        DungeonRunEnded result = GameEventEnvelope.Parser.ParseFrom(ended.Body).DungeonRunEnded;
+        result.Outcome.Should().Be(RunOutcome.Abandoned);
+        result.Participants.Should().ContainSingle().Which.HeroId.Should().Be(heroId.ToString());
+    }
+
+    [Fact]
     public async Task CreateDungeonRun_MissingStartIdentities_StoresNeitherRunNorEvent()
     {
         CancellationToken token = TestContext.Current.CancellationToken;

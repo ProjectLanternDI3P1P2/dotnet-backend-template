@@ -26,6 +26,19 @@ service DungeonRunService {
   // - FAILED_PRECONDITION when a hero of the party is already in an active run;
   // - ALREADY_EXISTS when command_id already started the run of another game session.
   rpc CreateDungeonRun (CreateDungeonRunRequest) returns (CreateDungeonRunResponse);
+
+  // Player authorizes the session creator before calling. Retrying an abandoned run
+  // returns the same result; a won or lost run is never overwritten.
+  rpc AbandonDungeonRun (AbandonDungeonRunRequest) returns (AbandonDungeonRunResponse);
+}
+
+message AbandonDungeonRunRequest {
+  string game_session_id = 1;
+  string run_id = 2;
+}
+
+message AbandonDungeonRunResponse {
+  bool abandoned = 1;
 }
 
 message CreateDungeonRunRequest {

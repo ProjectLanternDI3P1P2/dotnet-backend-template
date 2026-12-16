@@ -192,29 +192,26 @@ public sealed class DungeonHubRosterIntegrationTests : IAsyncLifetime
     {
         TestServer server = factory!.Server;
         HubConnection connection = new HubConnectionBuilder()
-            .WithUrl(
-                new Uri(server.BaseAddress, DungeonHub.Route),
-                options =>
+            .WithUrl(new Uri(server.BaseAddress, DungeonHub.Route), options =>
+            {
+                if (playerId is { } id)
                 {
-                    if (playerId is { } id)
+                    options.Headers[DungeonHub.UserIdHeader] = id.ToString();
+                }
+
+                options.HttpMessageHandlerFactory = _ => server.CreateHandler();
+                options.WebSocketFactory = async (context, cancellationToken) =>
+                {
+                    WebSocketClient client = server.CreateWebSocketClient();
+                    if (playerId is { } wsId)
                     {
-                        options.Headers[DungeonHub.UserIdHeader] = id.ToString();
+                        client.ConfigureRequest = request =>
+                            request.Headers[DungeonHub.UserIdHeader] = wsId.ToString();
                     }
 
-                    options.HttpMessageHandlerFactory = _ => server.CreateHandler();
-                    options.WebSocketFactory = async (context, cancellationToken) =>
-                    {
-                        WebSocketClient client = server.CreateWebSocketClient();
-                        if (playerId is { } wsId)
-                        {
-                            client.ConfigureRequest = request =>
-                                request.Headers[DungeonHub.UserIdHeader] = wsId.ToString();
-                        }
-
-                        return await client.ConnectAsync(context.Uri, cancellationToken);
-                    };
-                }
-            )
+                    return await client.ConnectAsync(context.Uri, cancellationToken);
+                };
+            })
             .Build();
         await connection.StartAsync(TestContext.Current.CancellationToken);
         connections.Add(connection);
