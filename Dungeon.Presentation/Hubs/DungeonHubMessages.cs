@@ -46,6 +46,12 @@ public static class DungeonCommandErrorCodes
     /// <summary>Unknown run (HTTP 404).</summary>
     public const string NotFound = "notFound";
 
+    /// <summary>
+    /// The caller is not in the party of the run, or has not joined it on this connection
+    /// (HTTP 403). The refusal carries no state of the run.
+    /// </summary>
+    public const string Forbidden = "forbidden";
+
     /// <summary>A game rule refused the command, e.g. a wall (HTTP 409).</summary>
     public const string Refused = "refused";
 

@@ -1,4 +1,6 @@
+using Dungeon.Application.Ports;
 using Dungeon.Infrastructure.Persistence;
+using Dungeon.Test.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +23,8 @@ public sealed class DungeonWebApplicationFactory(string connectionString)
                 {
                     ["ConnectionStrings:DefaultConnection"] = connectionString,
                     ["RabbitMq:Enabled"] = "false",
+                    // The sandbox runs of the tests have no party; runs with one stay locked.
+                    ["DungeonHub:AllowRunsWithoutRoster"] = "true",
                 }
             )
         );
@@ -33,6 +37,13 @@ public sealed class DungeonWebApplicationFactory(string connectionString)
                 Options.Create(new DatabaseOptions { DefaultConnection = connectionString })
             );
             services.AddDbContext<DungeonDbContext>(options => options.UseNpgsql(connectionString));
+
+            // Player is not running: the tests choose what it would answer.
+            services.RemoveAll<IHeroAppearanceClient>();
+            services.AddSingleton<FakeHeroAppearanceClient>();
+            services.AddSingleton<IHeroAppearanceClient>(provider =>
+                provider.GetRequiredService<FakeHeroAppearanceClient>()
+            );
         });
     }
 }

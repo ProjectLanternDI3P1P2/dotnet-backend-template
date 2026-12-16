@@ -30,7 +30,7 @@ public sealed class DungeonRunEncounterTests
             Guid.NewGuid(),
             dungeon,
             Now,
-            withHero ? [HeroId] : null
+            sandboxHeroIds: withHero ? [HeroId] : null
         );
         return (run, dungeon);
     }

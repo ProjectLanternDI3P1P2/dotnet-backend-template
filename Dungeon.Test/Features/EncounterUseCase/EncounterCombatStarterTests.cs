@@ -107,7 +107,7 @@ public sealed class EncounterCombatStarterTests
             Guid.NewGuid(),
             dungeon,
             DateTimeOffset.UtcNow,
-            [HeroId]
+            sandboxHeroIds: [HeroId]
         );
         _repository
             .Setup(repository => repository.GetByIdAsync(run.Id, It.IsAny<CancellationToken>()))
@@ -133,7 +133,7 @@ public sealed class EncounterCombatStarterTests
             Guid.NewGuid(),
             dungeon,
             DateTimeOffset.UtcNow,
-            [HeroId]
+            sandboxHeroIds: [HeroId]
         );
         run.MoveHero(
             Direction.East,

@@ -144,7 +144,7 @@ idempotency key when retrying is safe.
 
 | Caller → callee | Operation | When / request essentials | Required result and rule |
 |---|---|---|---|
-| Player → Dungeon | `CreateDungeonRun` | Creator starts session; `CommandId`, `GameSessionId`, party and selected heroes | `DungeonId` + initial snapshot. Same command returns existing run; no second run. |
+| Player → Dungeon | `CreateDungeonRun` | Creator starts session; `CommandId`, `GameSessionId`, party and selected heroes | `DungeonId` + initial snapshot. Same command returns existing run; no second run. Party of 1 (solo) to 4 heroes, locked; Dungeon re-checks the creator (requester vs creator) and that no hero is already in an active run. |
 | Player → Dungeon | `AbandonDungeonRun` | Creator abandons; `CommandId`, session and dungeon IDs | Confirmation of `Abandoned`. A repeated request returns the same terminal result. |
 | Dungeon → Combat | `CreateCombat` | A combat room is entered; command, run, room/encounter and participant context | `CombatId` + initial snapshot. Same room cause must not create two combats. |
 | Combat → Player | `GetCombatantSnapshot` | Combat initialization; hero/participant IDs | Immutable relevant hero snapshot. Failure prevents safe initialization. |
