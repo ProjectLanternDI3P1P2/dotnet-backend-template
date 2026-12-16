@@ -24,7 +24,7 @@ ce qui n'est le cas qu'en `Development`.
 | Route | `/hubs/dungeons` (via Traefik en WSS ; en local `http://localhost:8080/hubs/dungeons`) |
 | Transport | WebSocket (fallback SSE / long polling géré par le client SignalR) |
 | Protocole | JSON, propriétés en camelCase, `Guid` en texte |
-| Identité | `X-User-Id` injecté par Traefik (ADR-GLOB-004) : le joueur doit être dans le roster du run pour le rejoindre |
+| Identité | `X-User-Id` injecté par Traefik (ADR-GLOB-004), résolu via `PlayerIdentityService/ResolvePlayerId` en identifiant Player interne avant de vérifier le roster |
 
 ```ts
 import * as signalR from "@microsoft/signalr";
@@ -52,7 +52,7 @@ d'erreur métier : un refus est une réponse `accepted: false`.
 
 | Méthode | Paramètre | Effet |
 | --- | --- | --- |
-| `JoinDungeon` | `{ dungeonId }` | Vérifie que le joueur (`X-User-Id`) est dans le roster, puis rejoint le groupe `dungeon:{dungeonId}` et renvoie le snapshot courant. Refusé (`forbidden`, sans snapshot) sinon. Rappeler pour se resynchroniser (après reconnexion, conflit, etc.). Obligatoire avant toute commande : une connexion n'envoie des commandes qu'aux runs qu'elle a rejoints. |
+| `JoinDungeon` | `{ dungeonId }` | Résout l'identité authentifiée et vérifie que le joueur est dans le roster, puis rejoint le groupe `dungeon:{dungeonId}` et renvoie le snapshot courant. Refusé (`forbidden`, sans snapshot) si l'identité est inconnue ou hors du roster. Rappeler pour se resynchroniser (après reconnexion, conflit, etc.). Obligatoire avant toute commande : une connexion n'envoie des commandes qu'aux runs qu'elle a rejoints. |
 | `MoveHero` | `{ commandId, dungeonId, direction }` | Une tuile, un tour, puis le tour des mobs. `direction` : `north`, `east`, `south`, `west`. Entrer dans la grille ouverte de la salle du boss fait descendre à l'étage suivant. |
 | `RetryEncounter` | `{ commandId, dungeonId }` | Redemande à Combat le combat d'une rencontre `pending` ou `failed`, avec la **même** clé d'idempotence (jamais un second combat). `JoinDungeon` relance aussi une rencontre en attente. |
 | `SpawnMob` | `{ commandId, dungeonId, kind, x, y }` | **Debug.** Pose un mob (`zombie`, `mage`, `goblin`, `bat`) sur une case libre de la salle. Refusé (`refused`) hors de l'environnement `Development`, puis hors du bac à sable : en `Development` seulement, la seed réservée `0000000SANDBX` génère deux salles nues reliées par un couloir, sans élément ; ailleurs, c'est une seed ordinaire. Les mobs ne jouent pas au spawn mais au prochain déplacement du héros. |
