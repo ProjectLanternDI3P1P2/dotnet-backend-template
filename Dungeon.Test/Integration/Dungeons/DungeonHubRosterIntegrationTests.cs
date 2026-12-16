@@ -44,9 +44,8 @@ public sealed class DungeonHubRosterIntegrationTests : IAsyncLifetime
                         ? playerId
                         : (Guid?)null
             );
-        factory = new DungeonWebApplicationFactory(
-            database.ConnectionString,
-            services => services.Replace(ServiceDescriptor.Singleton(identity.Object))
+        factory = new DungeonWebApplicationFactory(database.ConnectionString, services =>
+            services.Replace(ServiceDescriptor.Singleton(identity.Object))
         );
         runId = await StartPartyRunAsync(firstPlayer, secondPlayer);
     }
@@ -211,29 +210,26 @@ public sealed class DungeonHubRosterIntegrationTests : IAsyncLifetime
     {
         TestServer server = factory!.Server;
         HubConnection connection = new HubConnectionBuilder()
-            .WithUrl(
-                new Uri(server.BaseAddress, DungeonHub.Route),
-                options =>
+            .WithUrl(new Uri(server.BaseAddress, DungeonHub.Route), options =>
+            {
+                if (playerId is { } id)
                 {
-                    if (playerId is { } id)
+                    options.Headers[DungeonHub.UserIdHeader] = Subject(id);
+                }
+
+                options.HttpMessageHandlerFactory = _ => server.CreateHandler();
+                options.WebSocketFactory = async (context, cancellationToken) =>
+                {
+                    WebSocketClient client = server.CreateWebSocketClient();
+                    if (playerId is { } wsId)
                     {
-                        options.Headers[DungeonHub.UserIdHeader] = Subject(id);
+                        client.ConfigureRequest = request =>
+                            request.Headers[DungeonHub.UserIdHeader] = Subject(wsId);
                     }
 
-                    options.HttpMessageHandlerFactory = _ => server.CreateHandler();
-                    options.WebSocketFactory = async (context, cancellationToken) =>
-                    {
-                        WebSocketClient client = server.CreateWebSocketClient();
-                        if (playerId is { } wsId)
-                        {
-                            client.ConfigureRequest = request =>
-                                request.Headers[DungeonHub.UserIdHeader] = Subject(wsId);
-                        }
-
-                        return await client.ConnectAsync(context.Uri, cancellationToken);
-                    };
-                }
-            )
+                    return await client.ConnectAsync(context.Uri, cancellationToken);
+                };
+            })
             .Build();
         await connection.StartAsync(TestContext.Current.CancellationToken);
         connections.Add(connection);
