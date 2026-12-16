@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.9.0...v2.9.1) (2026-12-16)
+
+
+### Fixed
+
+* **cd:** use the shared workflow that signs the provenance attestation ([3f3de7c](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/3f3de7c78102faa0ca57fe50ab6f72409f619145))
+* **ci:** use the shared workflow that signs the provenance attestation ([435d9d6](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/435d9d6a6fa9c17f01ed68e3cd4aa87096d08e22))
+
 ## [2.9.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.1...v2.9.0) (2026-12-15)
 
 
