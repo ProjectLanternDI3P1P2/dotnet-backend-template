@@ -6,10 +6,10 @@ the Dungeon service.
 ## Installation
 
 Configure the organisation's GitHub Packages NuGet source, then pin a released
-version of the package (`DungeonRunService` exists since 4.0.0):
+version of the package. Run levels and combat facts require 9.0.0.
 
 ```xml
-<PackageReference Include="Dungeon.Contracts" Version="4.0.0" />
+<PackageReference Include="Dungeon.Contracts" Version="9.0.0" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client` (or
@@ -28,13 +28,17 @@ The original `.proto` sources are included in this package under `proto/`.
 ### `DungeonRunService/CreateDungeonRun`
 
 Player calls it when the creator of a game session starts it. Dungeon generates
-the dungeon and starts the run; the response carries the `run_id` and the `seed`
-to keep on the game session.
+the dungeon and starts the run. The response carries the stored `run_id`,
+`seed` and `dungeon_level` to keep on the game session.
 
 - `command_id`: the idempotency key of the Player command (UUID). It becomes the
   id of the run when the call creates one.
 - `game_session_id`: the Player game session (UUID).
 - `participants`: the heroes entering the dungeon, at least one, each once.
+  Pass both `hero_id` and `player_id` for every participant to enable progression.
+- `dungeon_level`: the maximum personal dungeon level in the party, at least 1.
+  Older clients can omit this field. In that case the server uses 1.
+  A retried call returns the original level even if a different level was sent.
 - `seed`: empty for a new dungeon, or a seed of a previous run to replay it.
 
 The call is idempotent per game session: a retry, with the same `command_id` or
@@ -43,7 +47,7 @@ safe to retry after a deadline.
 
 | Status | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | A malformed id, no participant, a hero listed twice, an invalid seed. |
+| `INVALID_ARGUMENT` | A malformed id, no participant, a hero listed twice, an invalid seed, a non-positive explicit level or a map with fewer or more than four floors for a tracked party. |
 | `ALREADY_EXISTS` | `command_id` already started the run of another game session. |
 | `UNAVAILABLE`, `DEADLINE_EXCEEDED` | Transient: retry with the same `command_id`. |
 
@@ -54,7 +58,11 @@ CreateDungeonRunResponse run = await client.CreateDungeonRunAsync(
     {
         CommandId = commandId.ToString(),
         GameSessionId = sessionId.ToString(),
-        Participants = { new DungeonRunParticipant { HeroId = heroId.ToString() } },
+        DungeonLevel = partyLevel,
+        Participants =
+        {
+            new DungeonRunParticipant { HeroId = heroId.ToString(), PlayerId = playerId.ToString() },
+        },
     },
     deadline: DateTime.UtcNow.AddSeconds(2),
     cancellationToken: cancellationToken
@@ -69,3 +77,19 @@ on a contact is over.
 | RPC | Purpose |
 | --- | --- |
 | `ReportCombatResult` | Applies the outcome (`WON`, `LOST`, `FLED`), the heroes' final HP/mana and the defeated mobs (`defeated_element_ids`) to the run. Idempotent on `command_id` / `combat_id`. Returns the run status (`active`, `won`, `lost`). |
+
+Send all participating heroes once, including those knocked out. A winning
+report must include at least one survivor. Set `ended_at` to
+the instant the fight ended and retain it across retries. If omitted by an older
+client, Dungeon uses its first acceptance time.
+
+## Combat results for Reward
+
+The durable topic exchange `dungeon.progression` carries a serialized
+`Progression.Combat.V1.CombatResolved` under `dungeon.combat-resolved.v1`.
+See [combat_resolved_v1.proto](Protos/combat_resolved_v1.proto). The body and
+AMQP properties have the same stable `message_id`. Deduplicate by `combat_id`
+for business purposes. Every event includes the run and game session IDs, the
+frozen dungeon level, the one-based encounter floor, the combat end instant
+and hero/owner pairs. Only `won = true` triggers XP. Losses and retreats set
+`won = false` explicitly. A knocked-out participant remains in this combat list.

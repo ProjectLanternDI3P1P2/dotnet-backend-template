@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.9.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.1...v2.9.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** persist run levels and publish accepted combat results ([944b10b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/944b10bf581c8a149b7d7557b5aaead5c079eb63))
+
+## [2.8.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.0...v2.8.1) (2026-12-15)
+
+
+### Fixed
+
+* **security:** remove the hard-coded broker password and the debug image setting ([ddf1edb](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/ddf1edb83817b48108dd174746c39c878ac8d71c))
+* **security:** remove the hard-coded broker password and the debug image setting ([42d8587](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/42d858787f4514f5e44be235360784828de0571a))
+
 ## [2.8.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.7.0...v2.8.0) (2026-12-15)
 
 

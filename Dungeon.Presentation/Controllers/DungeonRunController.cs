@@ -85,9 +85,8 @@ public sealed class DungeonRunController(
     }
 
     /// <summary>
-    /// Records the defeat of the current floor's boss, which opens the gate down (or wins the
-    /// run on the last floor). For Combat to call once the fight is won.
-    /// 409 when the hero is not in the boss room.
+    /// Simulates a boss defeat in untracked exploration only. Returns 409 for Combat runs
+    /// and for a hero outside the boss room.
     /// </summary>
     [HttpPost("{runId:guid}/boss-defeats")]
     public async Task<IActionResult> DefeatFloorBoss(

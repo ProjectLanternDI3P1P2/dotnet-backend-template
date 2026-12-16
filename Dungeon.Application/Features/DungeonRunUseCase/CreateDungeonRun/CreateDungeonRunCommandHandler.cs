@@ -5,6 +5,8 @@ using Dungeon.Domain.Repositories;
 using Dungeon.Domain.Services;
 using Dungeon.Domain.Services.Generation;
 using Dungeon.Domain.ValueObjects;
+using FluentValidation;
+using FluentValidation.Results;
 using MediatR;
 
 namespace Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
@@ -62,13 +64,28 @@ public sealed class CreateDungeonRunCommandHandler(
         // Generating here also proves the dungeon is valid before the run is stored.
         GeneratedDungeon dungeon = dungeonProvider.Get(seed, settings, generatorVersion);
 
+        // A replay of a custom map must not grant a dungeon victory before floor four.
+        if (
+            request.PlayerIdsByHero is { Count: > 0 }
+            && dungeon.Floors.Count != DungeonSettings.DefaultFloorCount
+        )
+        {
+            throw new ValidationException([
+                new ValidationFailure(
+                    nameof(request.Seed),
+                    "Player runs require a four-floor dungeon."
+                ),
+            ]);
+        }
+
         DungeonRun run = DungeonRun.Start(
             request.RunId,
             request.GameSessionId,
             dungeon,
             clock.UtcNow,
             request.HeroIds,
-            request.PlayerIdsByHero
+            request.PlayerIdsByHero,
+            request.DungeonLevel
         );
         await dungeonRunRepository.AddAsync(run, cancellationToken);
 

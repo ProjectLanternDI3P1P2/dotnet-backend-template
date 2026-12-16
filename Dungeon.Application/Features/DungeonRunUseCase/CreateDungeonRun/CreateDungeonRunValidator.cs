@@ -16,6 +16,8 @@ public class CreateDungeonRunValidator : AbstractValidator<CreateDungeonRunComma
             .NotEmpty()
             .WithMessage("GameSessionId is required.");
 
+        RuleFor(command => command.DungeonLevel).GreaterThan(0);
+
         RuleFor(command => command.Seed)
             .Must(SeedRules.BeAValidSeed)
             .When(command => command.Seed is not null)

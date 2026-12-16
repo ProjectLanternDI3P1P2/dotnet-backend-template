@@ -17,6 +17,8 @@ public class DungeonRunConfiguration : IEntityTypeConfiguration<DungeonRun>
 
         builder.Property(run => run.GameSessionId).IsRequired();
 
+        builder.Property(run => run.DungeonLevel).HasDefaultValue(1);
+
         // Stored as its shareable text form, so that a seed read in the database is the one
         // a player types.
         builder

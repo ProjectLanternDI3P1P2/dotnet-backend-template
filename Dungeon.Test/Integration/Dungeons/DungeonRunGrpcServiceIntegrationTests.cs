@@ -6,10 +6,14 @@ using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunHeroes;
 using Dungeon.Application.Models;
 using Dungeon.Contracts.V1;
 using Dungeon.Domain.Entities;
+using Dungeon.Domain.Enums;
+using Dungeon.Domain.Mobs;
+using Dungeon.Domain.ValueObjects;
 using Dungeon.Infrastructure;
 using Dungeon.Infrastructure.Persistence;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Leaderboard.Contracts.Collection.V1;
@@ -18,7 +22,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Progression.Combat.V1;
 using RabbitMQ.Client;
+using CombatOutcome = Dungeon.Contracts.V1.CombatOutcome;
+using HeroFinalState = Dungeon.Contracts.V1.HeroFinalState;
 
 namespace Dungeon.Test.Integration.Dungeons;
 
@@ -69,6 +76,8 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
         rest.StatusCode.Should().Be(HttpStatusCode.OK);
         run!.GameSessionId.Should().Be(Guid.Parse(request.GameSessionId));
         run.Seed.Should().Be(response.Seed);
+        response.DungeonLevel.Should().Be(1);
+        run.DungeonLevel.Should().Be(1);
         run.Status.Should().Be("active");
 
         await using var scope = factory.Services.CreateAsyncScope();
@@ -124,8 +133,10 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
     {
         // Arrange
         Guid sessionId = Guid.NewGuid();
+        var request = Request(Guid.NewGuid(), sessionId);
+        request.DungeonLevel = 5;
         CreateDungeonRunResponse first = await Client.CreateDungeonRunAsync(
-            Request(Guid.NewGuid(), sessionId),
+            request,
             cancellationToken: TestContext.Current.CancellationToken
         );
 
@@ -138,6 +149,143 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
         // Assert
         retried.RunId.Should().Be(first.RunId);
         retried.Seed.Should().Be(first.Seed);
+        first.DungeonLevel.Should().Be(5);
+        retried.DungeonLevel.Should().Be(5);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task CreateDungeonRun_ExplicitNonPositiveLevel_IsAnInvalidArgument(int level)
+    {
+        var request = Request(Guid.NewGuid(), Guid.NewGuid());
+        request.DungeonLevel = level;
+        Func<Task> act = async () =>
+            await Client.CreateDungeonRunAsync(
+                request,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+
+        (await act.Should().ThrowAsync<RpcException>())
+            .Which.StatusCode.Should()
+            .Be(StatusCode.InvalidArgument);
+    }
+
+    [Fact]
+    public async Task ReportCombatResult_FourBossVictories_PersistEachCombatAndEndTheRunOnce()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var request = Request(Guid.NewGuid(), Guid.NewGuid());
+        request.Seed = DungeonTestData.ReferenceSeed.ToString();
+        request.DungeonLevel = 5;
+        request.Participants[0].PlayerId = Guid.NewGuid().ToString();
+        request.Participants.Add(
+            new DungeonRunParticipant
+            {
+                HeroId = Guid.NewGuid().ToString(),
+                PlayerId = Guid.NewGuid().ToString(),
+            }
+        );
+        CreateDungeonRunResponse created = await Client.CreateDungeonRunAsync(
+            request,
+            cancellationToken: token
+        );
+        var combat = new DungeonCombatService.DungeonCombatServiceClient(channel!);
+        var dungeon = DungeonTestData.Generate(DungeonTestData.ReferenceSeed);
+
+        for (int floor = 1; floor <= 4; floor++)
+        {
+            await using var scope = factory!.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
+            var run = await db.DungeonRuns.SingleAsync(token);
+            RunEncounter boss = OpenNextBoss(run, dungeon);
+            var combatId = Guid.NewGuid();
+            run.MarkEncounterCombatStarted(boss.Id, combatId);
+            await db.SaveChangesAsync(token);
+            var report = new ReportCombatResultRequest
+            {
+                RunId = created.RunId,
+                EncounterId = boss.Id.ToString(),
+                CommandId = combatId.ToString(),
+                CombatId = combatId.ToString(),
+                Outcome = CombatOutcome.Won,
+                EndedAt = Timestamp.FromDateTimeOffset(run.StartedAt.AddMinutes(floor)),
+                Heroes =
+                {
+                    new HeroFinalState { HeroId = request.Participants[0].HeroId, CurrentHp = 20 },
+                    new HeroFinalState
+                    {
+                        HeroId = request.Participants[1].HeroId,
+                        KnockedOut = true,
+                    },
+                },
+            };
+            var result = await combat.ReportCombatResultAsync(report, cancellationToken: token);
+            result.RunStatus.Should().Be(floor < 4 ? "active" : "won");
+            report.CommandId = Guid.NewGuid().ToString();
+            await combat.ReportCombatResultAsync(report, cancellationToken: token);
+
+            var messages = await db.OutboxMessages.AsNoTracking().ToListAsync(token);
+            var victories = messages
+                .Where(message => message.RoutingKey == "dungeon.combat-resolved.v1")
+                .Select(message => CombatResolved.Parser.ParseFrom(message.Body))
+                .ToList();
+            victories.Should().HaveCount(floor);
+            var victory = victories.Single(item => item.CombatId == report.CombatId);
+            victory.Floor.Should().Be(floor);
+            victory.DungeonLevel.Should().Be(5);
+            victory.Won.Should().BeTrue();
+            victory.OccurredAt.Should().Be(report.EndedAt);
+            victory
+                .Participants.Select(hero => (hero.HeroId, hero.PlayerId))
+                .Should()
+                .BeEquivalentTo(request.Participants.Select(hero => (hero.HeroId, hero.PlayerId)));
+            var terminal = messages
+                .Where(message => message.RoutingKey == "dungeon.dungeon-run-ended.v1")
+                .ToList();
+            terminal.Should().HaveCount(floor == 4 ? 1 : 0);
+            if (floor == 4)
+            {
+                var envelope = GameEventEnvelope.Parser.ParseFrom(terminal.Single().Body);
+                envelope.OccurredAt.Should().Be(report.EndedAt);
+                envelope.DungeonRunEnded.Outcome.Should().Be(RunOutcome.Won);
+                envelope.DungeonRunEnded.FinalFloorNumber.Should().Be(4);
+                envelope
+                    .DungeonRunEnded.Participants.Should()
+                    .ContainSingle(hero => hero.HeroId == request.Participants[0].HeroId);
+                var finished = await db.DungeonRuns.AsNoTracking().SingleAsync(token);
+                finished
+                    .Participants.Single(hero =>
+                        hero.HeroId == Guid.Parse(request.Participants[1].HeroId)
+                    )
+                    .CurrentHp.Should()
+                    .Be(0);
+            }
+        }
+    }
+
+    private static RunEncounter OpenNextBoss(DungeonRun run, GeneratedDungeon dungeon)
+    {
+        // Skip incidental fights on the way to each boss. The boss itself runs in Combat mode.
+        var floor = dungeon.Floors[run.CurrentFloor];
+        if (run.IsFloorBossDefeated)
+        {
+            Position gate = DungeonTestData.PositionsOf(floor, CellType.Gate).Single();
+            DungeonTestData.WalkTo(run, dungeon, gate.Step(Direction.South));
+            run.MoveHero(Direction.North, dungeon, MobRules.Default);
+            floor = dungeon.Floors[run.CurrentFloor];
+        }
+        Position boss = floor.Elements.Single(element => element.Type == ElementType.Boss).Position;
+        List<Direction> steps = DungeonTestData.FindPath(floor, run.HeroPosition, boss)!;
+        foreach (var direction in steps.SkipLast(1))
+            run.MoveHero(direction, dungeon, MobRules.Default);
+        run.MoveHero(
+            steps[^1],
+            dungeon,
+            MobRules.Default,
+            new EncounterRules(EncounterMode.Combat, 1, 6)
+        );
+        return run.OpenEncounter!;
     }
 
     [Fact]
@@ -236,8 +384,44 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
             );
     }
 
-    [Fact]
-    public async Task OutboxWorker_WhenRouteIsMissing_RetriesTheSameProtobufMessage()
+    private async Task RecordBossVictoryAsync(CancellationToken token)
+    {
+        Guid hero = Guid.NewGuid();
+        var dungeon = DungeonTestData.Generate(DungeonTestData.ReferenceSeed);
+        var run = DungeonRun.Start(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            dungeon,
+            DateTimeOffset.UtcNow,
+            [hero],
+            new Dictionary<Guid, Guid> { [hero] = Guid.NewGuid() }
+        );
+        var encounter = OpenNextBoss(run, dungeon);
+        await using var scope = factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
+        db.DungeonRuns.Add(run);
+        await db.SaveChangesAsync(token);
+
+        var combat = new DungeonCombatService.DungeonCombatServiceClient(channel!);
+        var result = new ReportCombatResultRequest
+        {
+            RunId = run.Id.ToString(),
+            EncounterId = encounter.Id.ToString(),
+            CommandId = Guid.NewGuid().ToString(),
+            CombatId = Guid.NewGuid().ToString(),
+            Outcome = CombatOutcome.Won,
+            Heroes =
+            {
+                new HeroFinalState { HeroId = hero.ToString(), CurrentHp = 30 },
+            },
+        };
+        await combat.ReportCombatResultAsync(result, cancellationToken: token);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutboxWorker_WhenRouteIsMissing_RetriesTheSameProtobufMessage(bool combat)
     {
         string? uri = Environment.GetEnvironmentVariable("DUNGEON_TEST_RABBITMQ_URI");
         Assert.SkipWhen(
@@ -256,16 +440,24 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
             cancellationToken: cancellationToken
         );
 
-        var request = Request(Guid.NewGuid(), Guid.NewGuid());
-        request.Participants[0].PlayerId = Guid.NewGuid().ToString();
-        await Client.CreateDungeonRunAsync(request, cancellationToken: cancellationToken);
+        if (combat)
+        {
+            await RecordBossVictoryAsync(cancellationToken);
+        }
+        else
+        {
+            var request = Request(Guid.NewGuid(), Guid.NewGuid());
+            request.Participants[0].PlayerId = Guid.NewGuid().ToString();
+            await Client.CreateDungeonRunAsync(request, cancellationToken: cancellationToken);
+        }
+
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = database!.ConnectionString,
                 ["RabbitMq:Enabled"] = "true",
-                ["RabbitMq:ExchangeName"] = exchange,
+                [combat ? "RabbitMq:ProgressionExchangeName" : "RabbitMq:ExchangeName"] = exchange,
                 ["RabbitMq:HostName"] = broker.HostName,
                 ["RabbitMq:Port"] = broker.Port.ToString(CultureInfo.InvariantCulture),
                 ["RabbitMq:VirtualHost"] = broker.VirtualHost,
@@ -286,6 +478,9 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
                 cancellationToken
             );
             pending.PublishedAt.Should().BeNull();
+            pending
+                .RoutingKey.Should()
+                .Be(combat ? "dungeon.combat-resolved.v1" : "dungeon.dungeon-run-started.v1");
 
             QueueDeclareOk queue = await channel.QueueDeclareAsync(
                 cancellationToken: cancellationToken
@@ -309,7 +504,8 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
                 cancellationToken
             );
             receipt.Should().NotBeNull();
-            receipt!.BasicProperties.MessageId.Should().Be(pending.MessageId.ToString());
+            receipt!.Exchange.Should().Be(exchange);
+            receipt.BasicProperties.MessageId.Should().Be(pending.MessageId.ToString());
             receipt.BasicProperties.Persistent.Should().BeTrue();
             receipt.BasicProperties.ContentType.Should().Be("application/x-protobuf");
             receipt.Body.ToArray().Should().Equal(pending.Body);

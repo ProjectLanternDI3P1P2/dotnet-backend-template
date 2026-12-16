@@ -37,6 +37,10 @@ message CreateDungeonRunRequest {
   // Empty for a brand new dungeon. A seed of a previous run (13 base32
   // characters) replays the same dungeon.
   string seed = 4;
+
+  // Maximum of the heroes' personal dungeon levels at start. Positive when
+  // supplied. An omitted level from older callers means 1.
+  optional int32 dungeon_level = 5;
 }
 
 message DungeonRunParticipant {
@@ -54,4 +58,7 @@ message CreateDungeonRunResponse {
 
   // The seed of the generated dungeon (13 base32 characters).
   string seed = 2;
+
+  // The actual, immutable level of this run, including on a retry.
+  optional int32 dungeon_level = 3;
 }
