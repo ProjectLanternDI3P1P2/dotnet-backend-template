@@ -117,11 +117,14 @@ on their own workstation with a personal access token (classic) scoped to
 ## Running the stack
 
 ```bash
+cp .env.example .env   # once: the local RabbitMQ password, kept out of git
 docker compose up -d --build
 ```
 
 The API listens on <http://localhost:8080>, Postgres on host port 5433, and the
-RabbitMQ management UI on <http://localhost:15672> (`dungeon` / `dungeon`). Because
+RabbitMQ management UI on <http://localhost:15672> (`dungeon` / the password in `.env`).
+No password is committed: `appsettings.json` has none, and with `RabbitMq:Enabled`
+the service refuses to start until one is configured. Because
 `ASPNETCORE_ENVIRONMENT` is `Development`, the OpenAPI document is served at
 `/openapi/v1.json` and the Scalar UI at `/scalar`.
 
@@ -193,6 +196,41 @@ the `rabbitmq` service. For a local run without the broker, leave `Enabled` fals
 the no-op adapter keeps the application runnable while preserving the same
 application interface.
 
+Starting a run through gRPC stores a `DungeonRunStarted` collection event in the same
+PostgreSQL transaction as the run when Player provides every participant's owner ID.
+Sandbox and older clients can still start runs. With `RabbitMq:Enabled` set to true,
+the outbox worker sends the stored `Leaderboard.Contracts` Protobuf envelope to
+`dungeon.events` with routing key `dungeon.dungeon-run-started.v1`. A message stays
+pending until RabbitMQ confirms routing. Retries reuse the message ID and body so
+Leaderboard can deduplicate redeliveries. The first floor is reported as 1.
+
+### Combat XP and the fourth boss
+
+Player supplies the party maximum in `CreateDungeonRun.dungeon_level`.
+The migration `AddRunDungeonLevel` defaults existing rows to 1. The stored
+level survives retries, floor changes and combat replays. Reusing the seed
+for a new party reuses the map and takes that party's own level. Runs with
+owner IDs require four floors and use Combat even when the sandbox is in
+`Stub` mode. The REST boss shortcut is unavailable for those runs.
+
+The first accepted combat report atomically settles the encounter and writes
+one [CombatResolved](Dungeon.Contracts/Protos/combat_resolved_v1.proto) to the
+outbox. Reward consumes `dungeon.combat-resolved.v1` on the separate
+`dungeon.progression` topic exchange (`RabbitMq:ProgressionExchangeName`).
+Provision its durable queue and binding before enabling publication.
+The event includes all reported heroes, including fallen ones. Progression
+checks presence at the original combat end time. The XP flow is independent
+of monster count, loot and the later outcome of the run.
+
+Defeating the fourth boss also writes `dungeon.dungeon-run-ended.v1` to the
+same outbox for `dungeon.events`. For a victory, its participants are the
+heroes still standing after that fight. Player checks who was present at
+that instant before granting personal dungeon progress. A knockout is
+revived to one HP only if the adventure continues. Both events use the
+same combat end timestamp, with acceptance time as a fallback for older
+versions of Combat. Anonymous runs lack the ownership data needed for
+progression and continue to skip these publications.
+
 ## Branching flow
 
 ```text
@@ -262,15 +300,15 @@ connection; it is never reset itself.
      long-lived branch, and `dev` is the one that matters (ADR-0005).
    - **Administration → Analysis method**: switch **Automatic Analysis off**.
      Left on, it competes with the scanner and every CI analysis fails.
-   - **Administration → New code**: number of days, 30.
+   - **Administration → New code**: previous version (ADR-0005).
 3. Add `SONAR_TOKEN` and `BOT_TOKEN` as secrets. `BOT_TOKEN`, not the default
    `GITHUB_TOKEN`: a pull request opened by the latter triggers no workflow, so
    the release pull request would never get a CI run.
 4. Set `dev` as the default branch and protect both `dev` and `main`. Required
    checks: `Lint / CSharpier`, `Test / dotnet test`, `Build / dotnet build`,
-   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`. **Not** `SonarQube Cloud scan`:
-   it is skipped on Dependabot pull requests, and a required check that never
-   runs blocks them forever. Keep "require linear history" **off**, or the merge
+   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`,
+   `SonarQube Cloud scan` (ADR-0037). The last one is skipped on Dependabot pull
+   requests, which GitHub counts as a success. Keep "require linear history" **off**, or the merge
    commits this flow depends on become impossible.
 5. Add one ruleset on `dev` and `main` allowing **merge commits** only, so the
    merge strategy is enforced rather than merely written down (ADR-0007). No

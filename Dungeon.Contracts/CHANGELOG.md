@@ -1,5 +1,27 @@
 # Changelog
 
+## [9.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v8.0.0...contracts-v9.0.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** persist run levels and publish accepted combat results ([944b10b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/944b10bf581c8a149b7d7557b5aaead5c079eb63))
+* **dungeon:** persist run levels and publish accepted combat results for progression ([7d2bc9f](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7d2bc9f3fdceef2e30a57c96e39013fe5eabba77))
+
+## [8.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v7.0.0...contracts-v8.0.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** publish dungeon run starts for the first hero statistic ([7301291](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7301291f0cd997dd0b5c84aedc06d8efdcfbf6fa))
+
+## [7.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v6.0.0...contracts-v7.0.0) (2026-12-14)
+
+
+### Fixed
+
+* fix ([0e5d42f](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/0e5d42fdb96137e758faccaf7a8471aeb445bd78))
+
 ## [6.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v5.0.0...contracts-v6.0.0) (2026-11-27)
 
 

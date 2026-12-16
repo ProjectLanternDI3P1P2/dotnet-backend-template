@@ -17,6 +17,8 @@ public class DungeonRunConfiguration : IEntityTypeConfiguration<DungeonRun>
 
         builder.Property(run => run.GameSessionId).IsRequired();
 
+        builder.Property(run => run.DungeonLevel).HasDefaultValue(1);
+
         // Stored as its shareable text form, so that a seed read in the database is the one
         // a player types.
         builder
@@ -142,14 +144,8 @@ public class DungeonRunConfiguration : IEntityTypeConfiguration<DungeonRun>
             .HasDefaultValueSql("'{}'");
         builder.HasIndex("_heroIds").HasMethod("gin");
 
-        // The players of the party, in the order of HeroIds: who may join the hub group.
-        builder.Ignore(run => run.PlayerIds);
+        // Who may join the hub group: the players of RunParticipant.PlayerId.
         builder.Ignore(run => run.HasRoster);
-        builder
-            .Property<List<Guid>>("_playerIds")
-            .HasColumnName("PlayerIds")
-            .IsRequired()
-            .HasDefaultValueSql("'{}'");
 
         builder.Ignore(run => run.VisitedTiles);
         builder

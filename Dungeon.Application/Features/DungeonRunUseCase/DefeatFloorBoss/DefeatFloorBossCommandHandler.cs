@@ -1,6 +1,5 @@
 using Dungeon.Application.Ports;
 using Dungeon.Domain.Entities;
-using Dungeon.Domain.Enums;
 using Dungeon.Domain.Exceptions;
 using Dungeon.Domain.Repositories;
 using Dungeon.Domain.ValueObjects;
@@ -22,7 +21,7 @@ public sealed class DefeatFloorBossCommandHandler(
         );
 
         // In Combat mode the boss is fought in Combat: this stand-in shortcut is refused (409).
-        if (encounterRules.Mode == EncounterMode.Combat && run.Participants.Count > 0)
+        if (run.CombatRules(encounterRules) is not null)
         {
             throw new BossResolvedByCombatException(run.Id);
         }

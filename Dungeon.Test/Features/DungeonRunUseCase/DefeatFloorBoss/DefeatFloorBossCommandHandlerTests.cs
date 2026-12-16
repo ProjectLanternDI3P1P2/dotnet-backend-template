@@ -30,7 +30,7 @@ public class DefeatFloorBossCommandHandlerTests
         _handler = new DefeatFloorBossCommandHandler(
             _dungeonRunRepositoryMock.Object,
             new GeneratingDungeonProvider(),
-            Dungeon.Domain.ValueObjects.EncounterRules.Stub
+            EncounterRules.Stub
         );
     }
 
@@ -69,6 +69,31 @@ public class DefeatFloorBossCommandHandlerTests
         // Assert
         await act.Should().ThrowAsync<BossNotInReachException>();
         _run.IsFloorBossDefeated.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Handle_PartyWithOwners_CannotBypassTheBossFightEvenInStubMode()
+    {
+        Guid hero = Guid.NewGuid();
+        var run = DungeonRun.Start(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            _dungeon,
+            DateTimeOffset.UtcNow,
+            [new PartyMember(Guid.NewGuid(), hero)]
+        );
+        _dungeonRunRepositoryMock
+            .Setup(repository => repository.GetByIdAsync(run.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(run);
+
+        Func<Task> act = () =>
+            _handler.Handle(
+                new DefeatFloorBossCommand(run.Id),
+                TestContext.Current.CancellationToken
+            );
+
+        await act.Should().ThrowAsync<BossResolvedByCombatException>();
+        run.CombatRules(EncounterRules.Stub)!.Mode.Should().Be(EncounterMode.Combat);
     }
 
     [Fact]

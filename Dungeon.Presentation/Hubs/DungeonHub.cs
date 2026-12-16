@@ -27,7 +27,6 @@ namespace Dungeon.Presentation.Hubs;
 /// </remarks>
 public sealed class DungeonHub(
     IMediator mediator,
-    HubCommandCache commandCache,
     IEncounterCombatStarter encounterStarter,
     IHostEnvironment environment,
     IOptions<DungeonHubOptions> options,
@@ -80,7 +79,7 @@ public sealed class DungeonHub(
                     Context.ConnectionAborted
                 );
                 // A fight left pending or failed (Combat was down) is asked again on reconnect.
-                GetDungeonRunByIdResult snapshot = await ReadSnapshotStartingPendingFightAsync(
+                (GetDungeonRunByIdResult snapshot, _) = await ReadSnapshotStartingPendingFightAsync(
                     request.DungeonId
                 );
                 // Only once the run is known, so that a refused join leaves no group behind.
@@ -108,7 +107,7 @@ public sealed class DungeonHub(
         return ExecuteAsync(
             request.CommandId,
             request.DungeonId,
-            new MoveHeroCommand(request.DungeonId, request.Direction)
+            new MoveHeroCommand(request.DungeonId, request.Direction, request.CommandId)
         );
     }
 
@@ -124,7 +123,7 @@ public sealed class DungeonHub(
             request.DungeonId
         );
 
-        return ExecuteAsync<ICommand>(request.CommandId, request.DungeonId, null);
+        return ExecuteAsync(request.CommandId, request.DungeonId, null);
     }
 
     /// <summary>
@@ -155,17 +154,22 @@ public sealed class DungeonHub(
         return ExecuteAsync(
             request.CommandId,
             request.DungeonId,
-            new SpawnMobCommand(request.DungeonId, request.Kind, request.X, request.Y)
+            new SpawnMobCommand(
+                request.DungeonId,
+                request.Kind,
+                request.X,
+                request.Y,
+                request.CommandId
+            )
         );
     }
 
     /// <param name="command">Null: only (re)start the pending encounter.</param>
-    private async Task<DungeonCommandResult> ExecuteAsync<TCommand>(
+    private async Task<DungeonCommandResult> ExecuteAsync(
         Guid commandId,
         Guid dungeonId,
-        TCommand? command
+        ICommand<bool>? command
     )
-        where TCommand : ICommand
     {
         if (commandId == Guid.Empty)
         {
@@ -197,27 +201,24 @@ public sealed class DungeonHub(
             );
         }
 
-        return await commandCache.RunOnceAsync(
+        return await RefuseOnErrorAsync(
             commandId,
-            () =>
-                RefuseOnErrorAsync(
-                    commandId,
-                    async () =>
-                    {
-                        if (command is not null)
-                        {
-                            await mediator.Send(command, Context.ConnectionAborted);
-                        }
+            async () =>
+            {
+                bool shouldBroadcast =
+                    command is null || await mediator.Send(command, Context.ConnectionAborted);
 
-                        // The command is committed: a contact it detected is opened in Combat
-                        // now, outside its transaction (no network call in a transaction).
-                        GetDungeonRunByIdResult snapshot =
-                            await ReadSnapshotStartingPendingFightAsync(dungeonId);
+                // Combat still runs after commit. A replay can recover an encounter whose
+                // original request was interrupted between commit and the call to Combat.
+                (GetDungeonRunByIdResult snapshot, bool attemptedCombat) =
+                    await ReadSnapshotStartingPendingFightAsync(dungeonId);
+                if (shouldBroadcast || attemptedCombat)
+                {
+                    await Clients.Group(GroupName(dungeonId)).DungeonStateChanged(snapshot);
+                }
 
-                        await Clients.Group(GroupName(dungeonId)).DungeonStateChanged(snapshot);
-                        return DungeonCommandResult.Accept(commandId, snapshot);
-                    }
-                )
+                return DungeonCommandResult.Accept(commandId, snapshot);
+            }
         );
     }
 
@@ -226,9 +227,10 @@ public sealed class DungeonHub(
     /// or failed because Combat was down) asks Combat to open it, then reads the run again. Most
     /// calls have no such fight and cost a single read.
     /// </summary>
-    private async Task<GetDungeonRunByIdResult> ReadSnapshotStartingPendingFightAsync(
-        Guid dungeonId
-    )
+    private async Task<(
+        GetDungeonRunByIdResult Snapshot,
+        bool AttemptedCombat
+    )> ReadSnapshotStartingPendingFightAsync(Guid dungeonId)
     {
         GetDungeonRunByIdResult snapshot = await mediator.Send(
             new GetDungeonRunByIdQuery(dungeonId),
@@ -236,14 +238,15 @@ public sealed class DungeonHub(
         );
         if (snapshot.Encounter?.Status is not ("pending" or "failed"))
         {
-            return snapshot;
+            return (snapshot, false);
         }
 
         await encounterStarter.StartPendingAsync(dungeonId, Context.ConnectionAborted);
-        return await mediator.Send(
+        snapshot = await mediator.Send(
             new GetDungeonRunByIdQuery(dungeonId),
             Context.ConnectionAborted
         );
+        return (snapshot, true);
     }
 
     /// <summary>Turns the errors <c>ExceptionHandlingMiddleware</c> maps for HTTP into explicit refusals.</summary>
@@ -288,6 +291,14 @@ public sealed class DungeonHub(
             return DungeonCommandResult.Refuse(
                 commandId,
                 DungeonCommandErrorCodes.Forbidden,
+                exception.Message
+            );
+        }
+        catch (DungeonCommandIdConflictException exception)
+        {
+            return DungeonCommandResult.Refuse(
+                commandId,
+                DungeonCommandErrorCodes.Conflict,
                 exception.Message
             );
         }

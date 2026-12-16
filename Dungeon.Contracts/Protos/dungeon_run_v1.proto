@@ -45,12 +45,16 @@ message CreateDungeonRunRequest {
   // characters) replays the same dungeon.
   string seed = 4;
 
+  // Maximum of the heroes' personal dungeon levels at start. Positive when
+  // supplied. An omitted level from older callers means 1.
+  optional int32 dungeon_level = 5;
+
   // RFC 4122 textual UUID of the player who asked to start the run.
-  string requested_by_player_id = 5;
+  string requested_by_player_id = 6;
 
   // RFC 4122 textual UUID of the creator of the game session: only the creator
   // starts its run.
-  string creator_player_id = 6;
+  string creator_player_id = 7;
 }
 
 message DungeonRunParticipant {
@@ -58,7 +62,8 @@ message DungeonRunParticipant {
   string hero_id = 1;
 
   // RFC 4122 textual UUID of the player who plays the hero: the X-User-Id the
-  // Gateway gives them. Only these players may join the run on the Dungeon hub.
+  // Gateway gives them. Required: only these players may join the run on the
+  // Dungeon hub, and Leaderboard attributes the run to them.
   string player_id = 2;
 }
 
@@ -69,8 +74,11 @@ message CreateDungeonRunResponse {
   // The seed of the generated dungeon (13 base32 characters).
   string seed = 2;
 
+  // The actual, immutable level of this run, including on a retry.
+  optional int32 dungeon_level = 3;
+
   // The authoritative state of the run when the call returns.
-  DungeonRunSnapshot snapshot = 3;
+  DungeonRunSnapshot snapshot = 4;
 }
 
 // The initial, authoritative state of a run, shared by the whole party.

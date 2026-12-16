@@ -86,6 +86,20 @@ public class DungeonCombatGrpcServiceTests
     }
 
     [Fact]
+    public async Task ReportCombatResult_MalformedEndTime_IsAnInvalidArgument()
+    {
+        var request = Request(CombatOutcome.Won);
+        request.EndedAt = new Google.Protobuf.WellKnownTypes.Timestamp { Nanos = -1 };
+
+        Func<Task> act = () => ReportAsync(request);
+
+        (await act.Should().ThrowAsync<RpcException>())
+            .Which.StatusCode.Should()
+            .Be(StatusCode.InvalidArgument);
+        _mediatorMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task ReportCombatResult_ReturnsTheRunStatusOfTheResolution()
     {
         // Arrange

@@ -21,7 +21,6 @@ public sealed class DungeonRun
     private readonly List<RunEncounter> _encounters = [];
     private List<int> _discoveredRoomIds = [];
     private List<Guid> _heroIds = [];
-    private List<Guid> _playerIds = [];
     private byte[] _visitedTiles = [];
 
     // Required by EF Core.
@@ -39,9 +38,6 @@ public sealed class DungeonRun
     /// </summary>
     public IReadOnlyList<Guid> HeroIds => _heroIds;
 
-    /// <summary>The players of the party, in the order of <see cref="HeroIds"/>.</summary>
-    public IReadOnlyList<Guid> PlayerIds => _playerIds;
-
     /// <summary>
     /// Whether the run was started with a locked party of players; the REST sandbox starts runs
     /// without one, even when it names the heroes that fight.
@@ -52,7 +48,11 @@ public sealed class DungeonRun
     /// Whether the player is in the locked party. Nobody joins a run after it starts, so a
     /// player outside the party never becomes one (ADR-GLOB-011).
     /// </summary>
-    public bool IsParticipant(Guid playerId) => _playerIds.Contains(playerId);
+    public bool IsParticipant(Guid playerId) =>
+        HasRoster && _participants.Exists(member => member.PlayerId == playerId);
+
+    /// <summary>Maximum personal dungeon level of the party when Player started this run.</summary>
+    public int DungeonLevel { get; private set; }
 
     public Seed Seed { get; private set; }
 
@@ -132,15 +132,18 @@ public sealed class DungeonRun
     /// Heroes of a run without a roster (development launcher): they fight, but no player is
     /// tied to them and they are not locked in the run. Ignored when there is a party.
     /// </param>
+    /// <param name="dungeonLevel">The party maximum when Player started the run.</param>
     public static DungeonRun Start(
         Guid runId,
         Guid gameSessionId,
         GeneratedDungeon dungeon,
         DateTimeOffset startedAt,
         IEnumerable<PartyMember>? party = null,
-        IEnumerable<Guid>? sandboxHeroIds = null
+        IEnumerable<Guid>? sandboxHeroIds = null,
+        int dungeonLevel = 1
     )
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dungeonLevel);
         Position entrance = dungeon.Floors[0].Entrance;
         List<PartyMember> members = party is null ? [] : [.. party];
 
@@ -148,6 +151,7 @@ public sealed class DungeonRun
         {
             Id = runId,
             GameSessionId = gameSessionId,
+            DungeonLevel = dungeonLevel,
             Seed = dungeon.Seed,
             GeneratorVersion = dungeon.GeneratorVersion,
             RoomCount = dungeon.Settings.RoomCount,
@@ -159,16 +163,43 @@ public sealed class DungeonRun
             Turn = 0,
             StartedAt = startedAt,
             _heroIds = [.. members.Select(member => member.HeroId)],
-            _playerIds = [.. members.Select(member => member.PlayerId)],
         };
         run.ArriveOn(dungeon.Floors[0]);
-        IEnumerable<Guid> heroIds = run.HasRoster ? run.HeroIds : sandboxHeroIds ?? [];
-        foreach (Guid heroId in heroIds.Distinct())
+        if (run.HasRoster)
         {
-            run._participants.Add(RunParticipant.Join(heroId));
+            foreach (PartyMember member in members.DistinctBy(member => member.HeroId))
+            {
+                run._participants.Add(RunParticipant.Join(member.HeroId, member.PlayerId));
+            }
+        }
+        else
+        {
+            foreach (Guid heroId in (sandboxHeroIds ?? []).Distinct())
+            {
+                run._participants.Add(RunParticipant.Join(heroId));
+            }
         }
 
         return run;
+    }
+
+    /// <summary>
+    /// The stub is for untracked exploration only. An attributed party always fights
+    /// in Combat so its bosses cannot be cleared with the stand-in REST action.
+    /// </summary>
+    public EncounterRules? CombatRules(EncounterRules? rules)
+    {
+        if (rules is null || _participants.Count == 0)
+            return null;
+        if (rules.Mode == EncounterMode.Combat)
+            return rules;
+
+        return _participants.Exists(member => member.PlayerId.HasValue)
+            ? rules with
+            {
+                Mode = EncounterMode.Combat,
+            }
+            : null;
     }
 
     /// <summary>
@@ -196,10 +227,7 @@ public sealed class DungeonRun
             throw new EncounterInProgressException(Id, fight.Id);
         }
 
-        EncounterRules? combat =
-            encounterRules is { Mode: EncounterMode.Combat } && _participants.Count > 0
-                ? encounterRules
-                : null;
+        EncounterRules? combat = CombatRules(encounterRules);
         Position target = HeroPosition.Step(direction);
 
         if (!floor.Contains(target))
@@ -325,7 +353,8 @@ public sealed class DungeonRun
     /// and rest on their next turn. The heroes keep the hit points and mana they ended with.
     /// Reporting the same fight twice changes nothing.
     /// </summary>
-    public void ResolveEncounter(
+    /// <returns>The newly settled encounter, or null for a duplicate report.</returns>
+    public RunEncounter? ResolveEncounter(
         Guid encounterId,
         Guid combatId,
         EncounterOutcome outcome,
@@ -335,20 +364,6 @@ public sealed class DungeonRun
     )
     {
         RunEncounter encounter = RequireEncounter(encounterId);
-        if (encounter.Status == EncounterStatus.Resolved)
-        {
-            if (encounter.CombatId != combatId)
-            {
-                throw new EncounterNotFoundException(
-                    Id,
-                    encounterId,
-                    $"it was settled by combat '{encounter.CombatId}', not '{combatId}'"
-                );
-            }
-
-            return;
-        }
-
         if (encounter.CombatId is Guid known && known != combatId)
         {
             throw new EncounterNotFoundException(
@@ -358,7 +373,41 @@ public sealed class DungeonRun
             );
         }
 
+        if (encounter.Status == EncounterStatus.Resolved)
+            return null;
+
+        if (heroes.Any(hero => !_participants.Exists(member => member.HeroId == hero.HeroId)))
+        {
+            throw new EncounterNotFoundException(
+                Id,
+                encounterId,
+                "a reported hero is not part of this run"
+            );
+        }
+
         Turn++;
+        SettlePack(encounter, outcome, defeatedElementIds);
+        ApplyEncounterOutcome(encounter, outcome, dungeon);
+        foreach (HeroFinalState hero in heroes)
+        {
+            RunParticipant participant = _participants.Single(p => p.HeroId == hero.HeroId);
+            // Revive a knocked-out hero only if the adventure continues. Preserve final HP
+            // when the run ends so that the terminal snapshot still shows the fallen heroes.
+            int hp =
+                Status == DungeonRunStatus.Active ? Math.Max(1, hero.CurrentHp) : hero.CurrentHp;
+            participant.Keep(hp, hero.CurrentMana);
+        }
+
+        encounter.Resolve(combatId, outcome, Turn);
+        return encounter;
+    }
+
+    private void SettlePack(
+        RunEncounter encounter,
+        EncounterOutcome outcome,
+        IReadOnlyCollection<Guid> defeatedElementIds
+    )
+    {
         HashSet<Guid> defeated = [.. defeatedElementIds];
         foreach (RunMob mob in _mobs.Where(mob => encounter.MobElementIds.Contains(mob.ElementId)))
         {
@@ -374,19 +423,14 @@ public sealed class DungeonRun
                 mob.Release(skipNextTurn: outcome == EncounterOutcome.Fled);
             }
         }
+    }
 
-        foreach (HeroFinalState hero in heroes)
-        {
-            RunParticipant? participant = _participants.SingleOrDefault(p =>
-                p.HeroId == hero.HeroId
-            );
-            // A hero knocked out in a fight the party won gets up with 1 HP.
-            participant?.Keep(
-                outcome == EncounterOutcome.Lost ? hero.CurrentHp : Math.Max(1, hero.CurrentHp),
-                hero.CurrentMana
-            );
-        }
-
+    private void ApplyEncounterOutcome(
+        RunEncounter encounter,
+        EncounterOutcome outcome,
+        GeneratedDungeon dungeon
+    )
+    {
         if (outcome == EncounterOutcome.Lost && Status == DungeonRunStatus.Active)
         {
             Status = DungeonRunStatus.Lost;
@@ -404,8 +448,6 @@ public sealed class DungeonRun
                 Status = DungeonRunStatus.Won;
             }
         }
-
-        encounter.Resolve(combatId, outcome, Turn);
     }
 
     private RunEncounter RequireEncounter(Guid encounterId) =>

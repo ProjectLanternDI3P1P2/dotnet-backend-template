@@ -19,6 +19,7 @@ namespace Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
 /// The heroes that fight in a run without a roster, named by the development launcher: no
 /// player is tied to them and they are not locked in the run.
 /// </param>
+/// <param name="DungeonLevel">The party maximum, independent of seed and floor.</param>
 public record CreateDungeonRunCommand(
     Guid RunId,
     Guid GameSessionId,
@@ -26,5 +27,6 @@ public record CreateDungeonRunCommand(
     IReadOnlyList<PartyMember>? Participants = null,
     Guid? RequestedByPlayerId = null,
     Guid? CreatorPlayerId = null,
-    IReadOnlyList<Guid>? SandboxHeroIds = null
+    IReadOnlyList<Guid>? SandboxHeroIds = null,
+    int DungeonLevel = 1
 ) : ICommand;

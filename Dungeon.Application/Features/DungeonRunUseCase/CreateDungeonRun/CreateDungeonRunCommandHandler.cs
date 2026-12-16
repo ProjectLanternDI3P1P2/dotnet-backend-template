@@ -5,6 +5,8 @@ using Dungeon.Domain.Repositories;
 using Dungeon.Domain.Services;
 using Dungeon.Domain.Services.Generation;
 using Dungeon.Domain.ValueObjects;
+using FluentValidation;
+using FluentValidation.Results;
 using MediatR;
 
 namespace Dungeon.Application.Features.DungeonRunUseCase.CreateDungeonRun;
@@ -32,6 +34,7 @@ public sealed class CreateDungeonRunCommandHandler(
             throw new NotSessionCreatorException(request.GameSessionId, requestedBy);
         }
 
+        await dungeonRunRepository.LockGameSessionAsync(request.GameSessionId, cancellationToken);
         DungeonRun? existing = await dungeonRunRepository.GetByIdAsync(
             request.RunId,
             cancellationToken
@@ -87,17 +90,37 @@ public sealed class CreateDungeonRunCommandHandler(
         // Generating here also proves the dungeon is valid before the run is stored.
         GeneratedDungeon dungeon = dungeonProvider.Get(seed, settings, generatorVersion);
 
-        await dungeonRunRepository.AddAsync(
-            DungeonRun.Start(
-                request.RunId,
-                request.GameSessionId,
-                dungeon,
-                clock.UtcNow,
-                participants,
-                request.SandboxHeroIds
-            ),
-            cancellationToken
+        // A replay of a custom map must not grant a dungeon victory before floor four.
+        if (participants.Count > 0 && dungeon.Floors.Count != DungeonSettings.DefaultFloorCount)
+        {
+            throw new ValidationException([
+                new ValidationFailure(
+                    nameof(request.Seed),
+                    "Player runs require a four-floor dungeon."
+                ),
+            ]);
+        }
+
+        DungeonRun run = DungeonRun.Start(
+            request.RunId,
+            request.GameSessionId,
+            dungeon,
+            clock.UtcNow,
+            participants,
+            request.SandboxHeroIds,
+            request.DungeonLevel
         );
+        await dungeonRunRepository.AddAsync(run, cancellationToken);
+
+        // A locked party names the player of every hero; sandbox runs are not attributed.
+        if (run.HasRoster)
+        {
+            Dictionary<Guid, Guid> owners = participants.ToDictionary(
+                member => member.HeroId,
+                member => member.PlayerId
+            );
+            dungeonRunRepository.AddOutboxMessage(DungeonRunStartedMessage.Create(run, owners));
+        }
     }
 
     /// <summary>

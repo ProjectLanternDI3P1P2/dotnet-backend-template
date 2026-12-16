@@ -23,8 +23,13 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
     {
         database = await TestDatabase.CreateAsync($"dungeon_test_hub_{Guid.NewGuid():N}");
         factory = new DungeonWebApplicationFactory(database.ConnectionString);
-        TestServer server = factory.Server;
-        connection = new HubConnectionBuilder()
+        connection = await ConnectAsync(factory);
+    }
+
+    private static async Task<HubConnection> ConnectAsync(DungeonWebApplicationFactory host)
+    {
+        TestServer server = host.Server;
+        var hubConnection = new HubConnectionBuilder()
             .WithUrl(
                 new Uri(server.BaseAddress, DungeonHub.Route),
                 options =>
@@ -37,7 +42,8 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
                 }
             )
             .Build();
-        await connection.StartAsync(TestContext.Current.CancellationToken);
+        await hubConnection.StartAsync(TestContext.Current.CancellationToken);
+        return hubConnection;
     }
 
     [Fact]
@@ -87,6 +93,73 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         current.Snapshot!.Turn.Should().Be(1);
         current.Snapshot.Hero.X.Should().Be(run.Hero.X + dx);
         current.Snapshot.Hero.Y.Should().Be(run.Hero.Y + dy);
+    }
+
+    [Fact]
+    public async Task MoveHero_ReplayedThroughAnotherHost_ReturnsAnAcknowledgementWithoutMovingAgain()
+    {
+        GetDungeonRunByIdResult run = await CreateRunAsync();
+        (string direction, int dx, int dy) = await FindFloorStepAsync(run);
+        var request = new MoveHeroRequest(Guid.NewGuid(), run.Id, direction);
+        await JoinAsync(run.Id);
+
+        DungeonCommandResult first = await MoveAsync(Connection, request);
+        using var secondHost = new DungeonWebApplicationFactory(database!.ConnectionString);
+        await using HubConnection secondConnection = await ConnectAsync(secondHost);
+        // The second host knows nothing of the first connection: the player joins there too.
+        await JoinAsync(secondConnection, run.Id);
+        DungeonCommandResult replay = await MoveAsync(secondConnection, request);
+
+        first.Accepted.Should().BeTrue();
+        replay.Accepted.Should().BeTrue();
+        replay.CommandId.Should().Be(request.CommandId);
+        replay.Snapshot!.Turn.Should().Be(1);
+        replay.Snapshot.Hero.X.Should().Be(run.Hero.X + dx);
+        replay.Snapshot.Hero.Y.Should().Be(run.Hero.Y + dy);
+    }
+
+    [Fact]
+    public async Task MoveHero_ConcurrentCopiesThroughTwoHosts_BothAcknowledgeOneMove()
+    {
+        GetDungeonRunByIdResult run = await CreateRunAsync();
+        (string direction, int dx, int dy) = await FindFloorStepAsync(run);
+        var request = new MoveHeroRequest(Guid.NewGuid(), run.Id, direction);
+        using var secondHost = new DungeonWebApplicationFactory(database!.ConnectionString);
+        await using HubConnection secondConnection = await ConnectAsync(secondHost);
+        await JoinAsync(run.Id);
+        await JoinAsync(secondConnection, run.Id);
+
+        DungeonCommandResult[] results = await Task.WhenAll(
+            MoveAsync(Connection, request),
+            MoveAsync(secondConnection, request)
+        );
+
+        results.Should().AllSatisfy(result => result.Accepted.Should().BeTrue());
+        DungeonCommandResult current = await JoinAsync(run.Id);
+        current.Snapshot!.Turn.Should().Be(1);
+        current.Snapshot.Hero.X.Should().Be(run.Hero.X + dx);
+        current.Snapshot.Hero.Y.Should().Be(run.Hero.Y + dy);
+    }
+
+    [Fact]
+    public async Task MoveHero_ReusedCommandIdWithADifferentDirection_RefusesTheSecondMove()
+    {
+        GetDungeonRunByIdResult run = await CreateRunAsync();
+        (string direction, _, _) = await FindFloorStepAsync(run);
+        Guid commandId = Guid.NewGuid();
+        await JoinAsync(run.Id);
+
+        DungeonCommandResult first = await MoveAsync(commandId, run.Id, direction);
+        DungeonCommandResult conflict = await MoveAsync(
+            commandId,
+            run.Id,
+            direction == "east" ? "west" : "east"
+        );
+
+        first.Accepted.Should().BeTrue();
+        conflict.Accepted.Should().BeFalse();
+        conflict.Error!.Code.Should().Be(DungeonCommandErrorCodes.Conflict);
+        (await JoinAsync(run.Id)).Snapshot!.Turn.Should().Be(1);
     }
 
     [Fact]
@@ -188,7 +261,13 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
     }
 
     private Task<DungeonCommandResult> JoinAsync(Guid dungeonId) =>
-        Connection.InvokeAsync<DungeonCommandResult>(
+        JoinAsync(Connection, dungeonId);
+
+    private static Task<DungeonCommandResult> JoinAsync(
+        HubConnection hubConnection,
+        Guid dungeonId
+    ) =>
+        hubConnection.InvokeAsync<DungeonCommandResult>(
             nameof(DungeonHub.JoinDungeon),
             new JoinDungeonRequest(dungeonId),
             TestContext.Current.CancellationToken
@@ -198,10 +277,15 @@ public sealed class DungeonHubIntegrationTests : IAsyncLifetime
         Guid commandId,
         Guid dungeonId,
         string direction
+    ) => MoveAsync(Connection, new MoveHeroRequest(commandId, dungeonId, direction));
+
+    private static Task<DungeonCommandResult> MoveAsync(
+        HubConnection hubConnection,
+        MoveHeroRequest request
     ) =>
-        Connection.InvokeAsync<DungeonCommandResult>(
+        hubConnection.InvokeAsync<DungeonCommandResult>(
             nameof(DungeonHub.MoveHero),
-            new MoveHeroRequest(commandId, dungeonId, direction),
+            request,
             TestContext.Current.CancellationToken
         );
 }

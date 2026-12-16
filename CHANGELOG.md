@@ -1,5 +1,61 @@
 # Changelog
 
+## [2.9.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.9.0...v2.9.1) (2026-12-16)
+
+
+### Fixed
+
+* **cd:** use the shared workflow that signs the provenance attestation ([3f3de7c](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/3f3de7c78102faa0ca57fe50ab6f72409f619145))
+* **ci:** use the shared workflow that signs the provenance attestation ([435d9d6](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/435d9d6a6fa9c17f01ed68e3cd4aa87096d08e22))
+
+## [2.9.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.1...v2.9.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** persist run levels and publish accepted combat results ([944b10b](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/944b10bf581c8a149b7d7557b5aaead5c079eb63))
+
+## [2.8.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.8.0...v2.8.1) (2026-12-15)
+
+
+### Fixed
+
+* **security:** remove the hard-coded broker password and the debug image setting ([ddf1edb](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/ddf1edb83817b48108dd174746c39c878ac8d71c))
+* **security:** remove the hard-coded broker password and the debug image setting ([42d8587](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/42d858787f4514f5e44be235360784828de0571a))
+
+## [2.8.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.7.0...v2.8.0) (2026-12-15)
+
+
+### Added
+
+* **redis:** Update doc and add tests ([bd87d4a](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/bd87d4a2cf8b74c0b15ef9ee16374ebee95dd83c))
+
+
+### Fixed
+
+* **dungeon:** deduplicate hub moves in PostgreSQL ([24f2a48](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/24f2a485879fda08b5835475e8a0425fff30a97e))
+
+## [2.7.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.1...v2.7.0) (2026-12-15)
+
+
+### Added
+
+* **dungeon:** publish dungeon run starts for the first hero statistic ([7301291](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/7301291f0cd997dd0b5c84aedc06d8efdcfbf6fa))
+* **dungeon:** publish the end of the runs for Player ([3780845](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/3780845a9a0143a3d6f8a3108496015aef096a5b))
+* **dungeon:** publish the end of the runs for Player ([e67ef05](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/e67ef051808081e320227acbb6f44d9aa0f1e7f7))
+
+
+### Fixed
+
+* **dungeon:** guard the outbox confirmation log ([92d3b15](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/92d3b15f0e1235eb784c5d7a39b8b977f28b33e3))
+
+## [2.6.1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.6.0...v2.6.1) (2026-12-14)
+
+
+### Fixed
+
+* fix ([0aa86d8](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/0aa86d864e55df8c0ff008f9f75dd131bf556162))
+
 ## [2.6.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.5.0...v2.6.0) (2026-11-27)
 
 

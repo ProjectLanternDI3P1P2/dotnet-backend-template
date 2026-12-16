@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Dungeon.Infrastructure.Migrations
 {
     [DbContext(typeof(DungeonDbContext))]
-    [Migration("20261126105150_AddDungeonRunHeroIds")]
-    partial class AddDungeonRunHeroIds
+    [Migration("20261214141459_AddDungeonCollectionOutbox")]
+    partial class AddDungeonCollectionOutbox
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -83,13 +83,6 @@ namespace Dungeon.Infrastructure.Migrations
                         .HasColumnName("DiscoveredRoomIds")
                         .HasDefaultValueSql("'{}'");
 
-                    b.PrimitiveCollection<List<Guid>>("_heroIds")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid[]")
-                        .HasColumnName("HeroIds")
-                        .HasDefaultValueSql("'{}'");
-
                     b.Property<byte[]>("_visitedTiles")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -102,10 +95,6 @@ namespace Dungeon.Infrastructure.Migrations
                     b.HasIndex("GameSessionId");
 
                     b.HasIndex("Seed");
-
-                    b.HasIndex("_heroIds");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("_heroIds"), "gin");
 
                     b.ToTable("DungeonRuns", (string)null);
                 });
@@ -127,6 +116,44 @@ namespace Dungeon.Infrastructure.Migrations
                     b.HasKey("DungeonRunId", "Floor", "ElementId");
 
                     b.ToTable("OpenedChests", (string)null);
+                });
+
+            modelBuilder.Entity("Dungeon.Domain.Entities.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<byte[]>("Body")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("RoutingKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("routing_key");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("Attempts", "OccurredAt", "MessageId")
+                        .HasFilter("published_at IS NULL");
+
+                    b.ToTable("outbox_message", (string)null);
                 });
 
             modelBuilder.Entity("Dungeon.Domain.Entities.Player", b =>
@@ -161,6 +188,67 @@ namespace Dungeon.Infrastructure.Migrations
 
             modelBuilder.Entity("Dungeon.Domain.Entities.DungeonRun", b =>
                 {
+                    b.OwnsMany("Dungeon.Domain.Entities.RunEncounter", "Encounters", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("EncounterId");
+
+                            b1.Property<Guid?>("BossElementId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid?>("CombatId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("CreatedOnTurn")
+                                .HasColumnType("integer");
+
+                            b1.Property<Guid>("DungeonRunId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("Floor")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("Outcome")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<int?>("ResolvedOnTurn")
+                                .HasColumnType("integer");
+
+                            b1.Property<int?>("RoomId")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<string>("Trigger")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.PrimitiveCollection<List<Guid>>("_mobElementIds")
+                                .IsRequired()
+                                .HasColumnType("uuid[]")
+                                .HasColumnName("MobElementIds");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CombatId");
+
+                            b1.HasIndex("DungeonRunId")
+                                .IsUnique()
+                                .HasDatabaseName("IX_DungeonRunEncounters_OneOpenPerRun")
+                                .HasFilter("\"Status\" <> 'Resolved'");
+
+                            b1.ToTable("DungeonRunEncounters", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("DungeonRunId");
+                        });
+
                     b.OwnsMany("Dungeon.Domain.Entities.RunMob", "Mobs", b1 =>
                         {
                             b1.Property<Guid>("DungeonRunId")
@@ -178,6 +266,11 @@ namespace Dungeon.Infrastructure.Migrations
                             b1.Property<int>("HomeRoomId")
                                 .HasColumnType("integer");
 
+                            b1.Property<bool>("InCombat")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false);
+
                             b1.Property<bool>("IsActive")
                                 .HasColumnType("boolean");
 
@@ -191,6 +284,11 @@ namespace Dungeon.Infrastructure.Migrations
                                 .IsRequired()
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)");
+
+                            b1.Property<bool>("SkipsNextTurn")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false);
 
                             b1.Property<int?>("TeleportX")
                                 .HasColumnType("integer");
@@ -215,7 +313,33 @@ namespace Dungeon.Infrastructure.Migrations
                                 .HasForeignKey("DungeonRunId");
                         });
 
+                    b.OwnsMany("Dungeon.Domain.Entities.RunParticipant", "Participants", b1 =>
+                        {
+                            b1.Property<Guid>("DungeonRunId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid>("HeroId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int?>("CurrentHp")
+                                .HasColumnType("integer");
+
+                            b1.Property<int?>("CurrentMana")
+                                .HasColumnType("integer");
+
+                            b1.HasKey("DungeonRunId", "HeroId");
+
+                            b1.ToTable("DungeonRunParticipants", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("DungeonRunId");
+                        });
+
+                    b.Navigation("Encounters");
+
                     b.Navigation("Mobs");
+
+                    b.Navigation("Participants");
                 });
 
             modelBuilder.Entity("Dungeon.Domain.Entities.OpenedChest", b =>

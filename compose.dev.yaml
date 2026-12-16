@@ -3,5 +3,7 @@ services:
     extends: { file: compose.yaml, service: postgres }
   rabbitmq:
     extends: { file: compose.yaml, service: rabbitmq }
+  redis:
+    extends: { file: compose.yaml, service: redis }
 volumes:
   postgres-data:

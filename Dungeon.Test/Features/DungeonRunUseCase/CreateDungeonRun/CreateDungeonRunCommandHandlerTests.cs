@@ -124,6 +124,32 @@ public class CreateDungeonRunCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_AttributedRun_CannotReplayAShortenedDungeon()
+    {
+        Guid hero = Guid.NewGuid();
+        _dungeonRunRepositoryMock
+            .Setup(repository =>
+                repository.FindLatestBySeedAsync(
+                    DungeonTestData.ReferenceSeed,
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync(StartRun(DungeonTestData.ReferenceSeed, new DungeonSettings(40, 2)));
+        var command = new CreateDungeonRunCommand(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            DungeonTestData.ReferenceSeed.ToString(),
+            [new PartyMember(Guid.NewGuid(), hero)],
+            DungeonLevel: 5
+        );
+
+        Func<Task> act = () => _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<FluentValidation.ValidationException>();
+        _storedRun.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Handle_SameRequestRetried_IsIdempotent()
     {
         // Arrange

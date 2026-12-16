@@ -50,7 +50,8 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
                 seed,
                 participants,
                 requestedBy,
-                creator
+                creator,
+                DungeonLevel: request.HasDungeonLevel ? request.DungeonLevel : 1
             ),
             context.CancellationToken
         );
@@ -72,6 +73,7 @@ public sealed class DungeonRunGrpcService(IMediator mediator, ILogger logger)
         {
             RunId = run.Id.ToString(),
             Seed = run.Seed,
+            DungeonLevel = run.DungeonLevel,
             Snapshot = ToSnapshot(run),
         };
     }

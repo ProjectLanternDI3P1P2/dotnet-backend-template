@@ -29,5 +29,18 @@ public interface IDungeonRunRepository
         CancellationToken cancellationToken
     );
 
+    Task LockGameSessionAsync(Guid gameSessionId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Registers a command in the current transaction. Returns false for a replay of an
+    /// accepted command and refuses reuse of its id with a different request.
+    /// </summary>
+    Task<bool> TryRegisterCommandAsync(
+        DungeonCommandReceipt receipt,
+        CancellationToken cancellationToken
+    );
+
     Task AddAsync(DungeonRun dungeonRun, CancellationToken cancellationToken);
+
+    void AddOutboxMessage(OutboxMessage message);
 }

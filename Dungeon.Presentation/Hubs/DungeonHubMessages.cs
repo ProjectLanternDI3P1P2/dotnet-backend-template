@@ -17,8 +17,8 @@ public sealed record SpawnMobRequest(Guid CommandId, Guid DungeonId, string Kind
 public sealed record RetryEncounterRequest(Guid CommandId, Guid DungeonId);
 
 /// <summary>
-/// The explicit answer of the Hub to every client call: accepted with the snapshot that
-/// resulted, or refused with the reason and nothing changed.
+/// The explicit answer of the Hub to every client call: accepted with the current snapshot
+/// or refused with the reason.
 /// </summary>
 public sealed record DungeonCommandResult(
     Guid? CommandId,
