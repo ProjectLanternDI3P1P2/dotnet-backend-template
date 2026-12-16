@@ -202,10 +202,10 @@ les mobs engagés. `combatEnabled` : un contact ouvre un vrai combat (mode
 | --- | --- | --- |
 | Front | `JoinDungeon`, `MoveHero`, écoute `DungeonStateChanged` | SignalR `/hubs/dungeons` |
 | Front | Carte d'un étage | REST `GET /api/v1/dungeons/{seed}/map` |
-| Front | Apparence des héros, au chargement du run | REST `GET /api/v1/dungeon-runs/{runId}/heroes` |
+| Front | Classe et apparence des héros, au chargement du run | REST `GET /api/v1/dungeon-runs/{runId}/heroes` |
 | Front | Ouvrir un coffre → `{ run, loot }` | REST `POST /api/v1/dungeon-runs/{runId}/chests/{elementId}/open` |
 | Player | Démarrer le run d'une `GameSession` → `runId` à transmettre au client | gRPC `DungeonRunService/CreateDungeonRun` ([Dungeon.Contracts](../../Dungeon.Contracts/README.md)) |
-| Dungeon → Player | Lire l'apparence d'un héros du run | gRPC `PlayerHeroService/GetHeroAppearance` (`Player.Contracts` ≥ 5.0.0) |
+| Dungeon → Player | Lire la classe et l'apparence d'un héros du run, comme Combat | gRPC `PlayerHeroService/GetCombatantSnapshot` (`Player.Contracts` ≥ 6.0.0) |
 | Combat | Issue d'un combat ouvert par Dungeon (`won` / `lost` / `fled`, PV/mana, mobs vaincus) | gRPC `DungeonCombatService/ReportCombatResult`, idempotent. Diffuse `DungeonStateChanged` aux joueurs. En mode `Stub`, le boss reste vaincu par le REST provisoire `POST /api/v1/dungeon-runs/{runId}/boss-defeats` (refusé en mode `Combat`). |
 | Dungeon → Combat | Ouvrir le combat d'une rencontre (pack 1..N ou boss) | gRPC `CombatService/CreateCombat`, clé = id de la rencontre, appelé après le commit. |
 
