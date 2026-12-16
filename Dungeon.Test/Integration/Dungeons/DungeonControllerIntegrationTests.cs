@@ -3,12 +3,16 @@ using System.Net.Http.Json;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
 using Dungeon.Application.Features.DungeonUseCase.GetDungeonCell;
 using Dungeon.Application.Features.DungeonUseCase.GetDungeonMap;
+using Dungeon.Domain.Entities;
+using Dungeon.Domain.Enums;
+using Dungeon.Domain.ValueObjects;
 using Dungeon.Presentation.DTO;
+using Dungeon.Test.TestSupport;
 using FluentAssertions;
 
 namespace Dungeon.Test.Integration.Dungeons;
 
-/// <summary>US-DUNGEON-01 and US-DUNGEON-02 acceptance criteria, through HTTP and PostgreSQL.</summary>
+/// <summary>US-DUNGEON-01, US-DUNGEON-02 and US-DUNGEON-08 acceptance criteria, through HTTP and PostgreSQL.</summary>
 public sealed class DungeonControllerIntegrationTests(DungeonEndpointFixture fixture)
     : IClassFixture<DungeonEndpointFixture>
 {
@@ -167,6 +171,28 @@ public sealed class DungeonControllerIntegrationTests(DungeonEndpointFixture fix
         // Assert
         cell!.Type.Should().Be("floor");
         cell.Elements.Should().ContainSingle().Which.Type.Should().Be("boss");
+    }
+
+    [Fact]
+    public async Task GetMap_GeneratedFloor_ReturnsEachItemWithItsIdAndCoordinates()
+    {
+        // Arrange (US-DUNGEON-08, AC-3): what Reward and the client read is what was generated.
+        string seed = await CreateRunAndGetSeedAsync();
+        DungeonFloor generated = DungeonTestData.Generate(Seed.Parse(seed)).Floors[0];
+
+        // Act
+        GetDungeonMapResult map = await GetMapAsync(seed);
+
+        // Assert: the id is the chest id sent to Reward when the chest opens.
+        map.Elements.Where(element => element.Type == "item")
+            .Select(item => (item.Id, item.X, item.Y, item.RoomId))
+            .Should()
+            .NotBeEmpty()
+            .And.BeEquivalentTo(
+                generated
+                    .Elements.Where(element => element.Type == ElementType.Item)
+                    .Select(item => (item.Id, item.Position.X, item.Position.Y, item.RoomId))
+            );
     }
 
     [Theory]

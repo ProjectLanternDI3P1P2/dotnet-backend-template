@@ -282,6 +282,21 @@ Mesures faites en version 3, non refaites depuis :
   leur boss, victoire sur le boss final ; 729 tours, positions client et
   serveur identiques à chaque pas.
 
+### Objets à découvrir (US-DUNGEON-08)
+
+Dungeon place les objets (élément `item`, un coffre) ; Rewards décide de ce
+qu'ils contiennent quand le coffre s'ouvre. Chaque critère de l'US a sa preuve :
+
+| Critère ou risque | Règle | Test |
+|---|---|---|
+| Objets répartis, risque « aucun objet » | au moins une salle au trésor par étage, chaque gabarit a au moins un `$` | `ItemPlacementTests.Generate_AnySeed_PutsAtLeastOneItemOnEveryFloor` |
+| Risque « trop d'objets » | une salle au trésor pour dix salles, au plus les `$` de son gabarit | `ItemPlacementTests.Generate_AnySeed_KeepsItemsScarce` |
+| Même seed, mêmes positions | positions et identifiants dérivés de la seed | `ItemPlacementTests.Generate_SameSeedTwice_PlacesTheSameItemsWithTheSameIds` |
+| Coordonnées lues par Rewards et le client | `GET /api/v1/dungeons/{seed}/map` renvoie `id`, `x`, `y`, `roomId` ; l'`id` est le `chestId` envoyé à Rewards | `DungeonControllerIntegrationTests.GetMap_GeneratedFloor_ReturnsEachItemWithItsIdAndCoordinates` |
+| Chaque objet dans une salle existante | case praticable, dans l'intérieur de sa salle | `ItemPlacementTests.Generate_AnySeed_PutsEveryItemOnAFloorTileInsideItsRoom` |
+
+Chaque test de génération tourne sur 50 seeds.
+
 ## 7. Suite
 
 - **US déplacement des silhouettes** : spécifiée dans `DEPLACEMENT_MOBS.fr.md`.
