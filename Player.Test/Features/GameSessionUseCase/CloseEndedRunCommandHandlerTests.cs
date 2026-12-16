@@ -26,7 +26,7 @@ public sealed class CloseEndedRunCommandHandlerTests
 
     [Theory]
     [InlineData(RunOutcome.Won, GameSessionStatus.Completed, "Victory")]
-    [InlineData(RunOutcome.Lost, GameSessionStatus.Failed, "Defeat")]
+    [InlineData(RunOutcome.Lost, GameSessionStatus.Defeated, "Defeat")]
     [InlineData(RunOutcome.Abandoned, GameSessionStatus.Abandoned, "PlayerAbandoned")]
     public async Task Handle_EndOfTheSessionRun_ClosesTheSessionAndReleasesTheHero(
         RunOutcome outcome,
