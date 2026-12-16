@@ -124,11 +124,11 @@ Au démarrage, le créateur lance la session et Player appelle `CreateDungeonRun
 | `Abandoned` | Les joueurs ont quitté la session | oui |
 | `Failed` | La session s'est terminée sur une défaillance technique | oui |
 
-Les transitions autorisées sont dans `GameSessionStatusExtensions.CanTransitionTo` : `Lobby` -> `Pending` / `Active` / `Abandoned`, `Pending` -> `Active` / `Abandoned` / `Failed`, `Active` -> `Paused` / `Completed` / `Defeated` / `Abandoned` / `Failed`, `Paused` -> `Active` / `Abandoned` / `Failed`. Tout autre changement est refusé par une `InvalidSessionTransitionException` (409). Chaque changement accepté passe par `GameSessionTransitions.Apply` et est enregistré comme `GameSessionTransition` (source, cible, cause, acteur, date).
+Les transitions autorisées sont dans `GameSessionStatusExtensions.CanTransitionTo` : `Lobby` -> `Pending` / `Active` / `Abandoned`, `Pending` -> `Active` / `Abandoned` / `Failed`, `Active` -> `Paused` / `Completed` / `Defeated` / `Abandoned` / `Failed`, `Paused` -> `Active` / `Completed` / `Defeated` / `Abandoned` / `Failed`. Tout autre changement est refusé par une `InvalidSessionTransitionException` (409). Chaque changement accepté est enregistré comme `GameSessionTransition` (source, cible, cause, acteur, date) : `GameSessionTransitions.Apply` pour les états ouverts et `GameSessionTermination.Close` pour les états terminaux, qui date aussi la fin et libère les héros.
 
-Une session terminale ne revient jamais par une transition normale. `GameSessionRepair.ReopenAsync` est la seule réparation explicite qui la rouvre en `Active` ; elle refuse si un héros est supprimé ou engagé dans une autre session ouverte, et elle est tracée comme n'importe quelle transition.
+Une session terminale ne revient jamais : aucune transition ne part d'un état terminal. `Pending` et `Paused` font partie du catalogue mais aucun flux ne les produit encore : le démarrage passe directement de `Lobby` à `Active`. Un run perdu est fermé en `Defeated` (cause `Defeat`) ; `Failed` reste réservé aux défaillances techniques.
 
-Un participant lit l'état via `GetSessionSnapshot` : état, héros, référence du donjon, `CreatedAt`, `StartedAt`, `LastActiveAt`, `EndedAt` et, pour un état terminal, la raison (`FailureReason`).
+Un participant lit l'état via `GetSessionSnapshot` : état, héros, référence du donjon, `CreatedAt`, `StartedAt`, `LastActiveAt`, `EndedAt` et, pour un état terminal, la raison (`FailureReason`). Malgré son nom, `FailureReason` porte la raison de terminaison de tous les états terminaux, victoire comprise (`Victory`, `Defeat`, `PlayerAbandoned`...) : le nom est conservé pour ne pas casser le contrat du front.
 
 ## 7. Communication entre Player et Dungeon
 
