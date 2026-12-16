@@ -1,5 +1,13 @@
 # Changelog
 
+## [10.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v9.0.0...contracts-v10.0.0) (2026-12-16)
+
+
+### Fixed
+
+* **contracts:** require the generated Dungeon run identity properties ([66b2be7](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/66b2be77588addaf748bbe40def9b1a29d458a6c))
+* **contracts:** use the generated Dungeon run identity properties ([01af552](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/01af55243169d056722942d37cbd2bd5933a2b60))
+
 ## [9.0.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/contracts-v8.0.0...contracts-v9.0.0) (2026-12-15)
 
 
