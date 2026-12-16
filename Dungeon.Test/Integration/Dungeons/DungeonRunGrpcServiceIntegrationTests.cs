@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunById;
+using Dungeon.Application.Features.DungeonRunUseCase.GetDungeonRunHeroes;
+using Dungeon.Application.Models;
 using Dungeon.Contracts.V1;
 using Dungeon.Domain.Entities;
 using Dungeon.Domain.Enums;
@@ -82,6 +84,56 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
         // Every gRPC party names its players: the start is published for Leaderboard.
         var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
         (await db.OutboxMessages.AnyAsync(TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateDungeonRun_Party_ExposesEachHeroAppearanceThroughRest()
+    {
+        // Arrange: one hero customized in Player's editor, one Player cannot describe.
+        Guid customized = Guid.NewGuid();
+        Guid unknown = Guid.NewGuid();
+        HeroAppearance chosen = new(5, "dap1", 9);
+        factory!.Services.GetRequiredService<FakeHeroAppearanceClient>().Choose(customized, chosen);
+        string creator = Guid.NewGuid().ToString();
+        CreateDungeonRunRequest request = new()
+        {
+            CommandId = Guid.NewGuid().ToString(),
+            GameSessionId = Guid.NewGuid().ToString(),
+            RequestedByPlayerId = creator,
+            CreatorPlayerId = creator,
+            Participants =
+            {
+                new DungeonRunParticipant { HeroId = customized.ToString(), PlayerId = creator },
+                new DungeonRunParticipant
+                {
+                    HeroId = unknown.ToString(),
+                    PlayerId = Guid.NewGuid().ToString(),
+                },
+            },
+        };
+
+        // Act
+        CreateDungeonRunResponse response = await Client.CreateDungeonRunAsync(
+            request,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        var heroes = await factory
+            .CreateClient()
+            .GetFromJsonAsync<GetDungeonRunHeroesResult>(
+                $"/api/v1/dungeon-runs/{response.RunId}/heroes",
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        heroes!.RunId.Should().Be(Guid.Parse(response.RunId));
+        // Read back from PostgreSQL, where the participants have no order of their own:
+        // the endpoint sorts them by hero id.
+        RunHeroResult[] expected =
+        [
+            new(customized, chosen, false),
+            new(unknown, HeroAppearance.Default, true),
+        ];
+        heroes.Heroes.Should().Equal(expected.OrderBy(hero => hero.HeroId));
     }
 
     [Fact]
