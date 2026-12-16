@@ -1,5 +1,6 @@
 using Dungeon.Contracts.V1;
 using FluentAssertions;
+using Google.Protobuf;
 using Grpc.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,14 +40,18 @@ public sealed class DungeonGrpcClientTests
         var dungeonClient = new DungeonGrpcClient(client.Object, options);
 
         DungeonRun run = await dungeonClient.StartRunAsync(
-            commandId,
-            sessionId,
-            [
-                new DungeonParticipant(firstHeroId, firstPlayerId),
-                new DungeonParticipant(secondHeroId, secondPlayerId),
-            ],
-            5,
-            seed,
+            new DungeonRunStart(
+                commandId,
+                sessionId,
+                RequestedByPlayerId: secondPlayerId,
+                CreatorPlayerId: secondPlayerId,
+                [
+                    new DungeonParticipant(firstHeroId, firstPlayerId),
+                    new DungeonParticipant(secondHeroId, secondPlayerId),
+                ],
+                5,
+                seed
+            ),
             TestContext.Current.CancellationToken
         );
 
@@ -74,6 +79,37 @@ public sealed class DungeonGrpcClientTests
         );
     }
 
+    [Fact]
+    public async Task StartRunAsync_WritesRequesterAndCreatorToTheirOwnProtobufFields()
+    {
+        DungeonRunStart start = SoloStart(1) with { RequestedByPlayerId = Guid.NewGuid() };
+        var client = CreateClient(
+            CreateCall(new CreateDungeonRunResponse { RunId = start.CommandId.ToString() })
+        );
+        var dungeonClient = new DungeonGrpcClient(
+            client.Object,
+            Options.Create(new DungeonGrpcClientOptions())
+        );
+
+        await dungeonClient.StartRunAsync(start, TestContext.Current.CancellationToken);
+
+        var request = (CreateDungeonRunRequest)client.Invocations.Single().Arguments[0];
+        using var input = new CodedInputStream(request.ToByteArray());
+        var identities = new Dictionary<int, string>();
+        uint tag;
+        while ((tag = input.ReadTag()) != 0)
+        {
+            int field = WireFormat.GetTagFieldNumber(tag);
+            if (field is 6 or 7)
+                identities.Add(field, input.ReadString());
+            else
+                input.SkipLastField();
+        }
+
+        identities[6].Should().Be(start.RequestedByPlayerId.ToString());
+        identities[7].Should().Be(start.CreatorPlayerId.ToString());
+    }
+
     [Theory]
     [InlineData(null, 1)]
     [InlineData(3, 3)]
@@ -93,11 +129,7 @@ public sealed class DungeonGrpcClientTests
         );
 
         DungeonRun run = await dungeonClient.StartRunAsync(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
-            5,
-            null,
+            SoloStart(5),
             TestContext.Current.CancellationToken
         );
 
@@ -121,11 +153,7 @@ public sealed class DungeonGrpcClientTests
 
         Func<Task> action = () =>
             dungeonClient.StartRunAsync(
-                Guid.NewGuid(),
-                Guid.NewGuid(),
-                [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
-                dungeonLevel: 1,
-                seed: null,
+                SoloStart(1),
                 cancellationToken: TestContext.Current.CancellationToken
             );
 
@@ -152,11 +180,7 @@ public sealed class DungeonGrpcClientTests
 
         Func<Task> action = () =>
             dungeonClient.StartRunAsync(
-                Guid.NewGuid(),
-                Guid.NewGuid(),
-                [new DungeonParticipant(Guid.NewGuid(), Guid.NewGuid())],
-                dungeonLevel: 1,
-                seed: null,
+                SoloStart(1),
                 cancellationToken: TestContext.Current.CancellationToken
             );
 
@@ -210,6 +234,20 @@ public sealed class DungeonGrpcClientTests
             );
 
         action.Should().Throw<InvalidOperationException>();
+    }
+
+    private static DungeonRunStart SoloStart(int dungeonLevel)
+    {
+        Guid playerId = Guid.NewGuid();
+        return new DungeonRunStart(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            playerId,
+            playerId,
+            [new DungeonParticipant(Guid.NewGuid(), playerId)],
+            dungeonLevel,
+            null
+        );
     }
 
     private static Mock<DungeonRunService.DungeonRunServiceClient> CreateClient(

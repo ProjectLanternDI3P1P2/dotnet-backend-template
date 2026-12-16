@@ -92,6 +92,7 @@ public sealed class GameSessionHandlersTests
         Guid heroId = Guid.NewGuid();
         Guid sessionId = Guid.NewGuid();
         var repository = CreateRepository(playerId, heroId);
+        Guid commandId = Guid.NewGuid();
         GameSession session = Lobby(sessionId, playerId, heroId, "0KX4-M2T9-QZ7PA");
         repository
             .Setup(x => x.GetByIdForUpdateAsync(sessionId, It.IsAny<CancellationToken>()))
@@ -100,13 +101,15 @@ public sealed class GameSessionHandlersTests
         dungeon
             .Setup(x =>
                 x.StartRunAsync(
-                    It.IsAny<Guid>(),
-                    sessionId,
-                    It.Is<IReadOnlyList<DungeonParticipant>>(party =>
-                        party.Single() == new DungeonParticipant(heroId, playerId)
+                    It.Is<DungeonRunStart>(start =>
+                        start.CommandId == commandId
+                        && start.SessionId == sessionId
+                        && start.RequestedByPlayerId == playerId
+                        && start.CreatorPlayerId == session.CreatorPlayerId
+                        && start.Participants.Single() == new DungeonParticipant(heroId, playerId)
+                        && start.DungeonLevel == 1
+                        && start.Seed == "0KX4-M2T9-QZ7PA"
                     ),
-                    1,
-                    "0KX4-M2T9-QZ7PA",
                     It.IsAny<CancellationToken>()
                 )
             )
@@ -118,7 +121,7 @@ public sealed class GameSessionHandlersTests
         );
 
         GameSessionSnapshot result = await handler.Handle(
-            new StartSessionCommand(playerId, sessionId, Guid.NewGuid()),
+            new StartSessionCommand(playerId, sessionId, commandId),
             TestContext.Current.CancellationToken
         );
 
@@ -137,15 +140,7 @@ public sealed class GameSessionHandlersTests
             Times.Once
         );
         dungeon.Verify(
-            x =>
-                x.StartRunAsync(
-                    It.IsAny<Guid>(),
-                    sessionId,
-                    It.IsAny<IReadOnlyList<DungeonParticipant>>(),
-                    1,
-                    "0KX4-M2T9-QZ7PA",
-                    It.IsAny<CancellationToken>()
-                ),
+            x => x.StartRunAsync(It.IsAny<DungeonRunStart>(), It.IsAny<CancellationToken>()),
             Times.Once
         );
     }
@@ -162,7 +157,7 @@ public sealed class GameSessionHandlersTests
             .ReturnsAsync(Lobby(sessionId, creatorId, heroId));
         var handler = new StartSessionCommandHandler(
             repository.Object,
-            Mock.Of<IDungeonClient>(),
+            new Mock<IDungeonClient>(MockBehavior.Strict).Object,
             new FixedClock()
         );
 
@@ -188,16 +183,7 @@ public sealed class GameSessionHandlersTests
             .ReturnsAsync(session);
         var dungeon = new Mock<IDungeonClient>();
         dungeon
-            .Setup(x =>
-                x.StartRunAsync(
-                    It.IsAny<Guid>(),
-                    sessionId,
-                    It.IsAny<IReadOnlyList<DungeonParticipant>>(),
-                    It.IsAny<int>(),
-                    It.IsAny<string?>(),
-                    It.IsAny<CancellationToken>()
-                )
-            )
+            .Setup(x => x.StartRunAsync(It.IsAny<DungeonRunStart>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException());
         var handler = new StartSessionCommandHandler(
             repository.Object,
