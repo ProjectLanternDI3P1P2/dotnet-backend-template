@@ -1,4 +1,3 @@
-using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -7,22 +6,24 @@ namespace Player.Infrastructure.Migrations;
 
 /// <summary>
 /// Tracks the lifecycle of a game session: the creation timestamp becomes part of the session,
-/// and the status catalogue becomes Lobby, Pending, Active, Paused, Completed, Defeated,
-/// Abandoned and Failed. Existing rows are moved to the new catalogue: the legacy
-/// <c>Started</c> status is folded into <c>Active</c> and a lost run, which was closed as
-/// <c>Failed</c> with the <c>Defeat</c> cause, becomes <c>Defeated</c>.
+/// and the status catalogue gains Paused and Defeated while Started is dropped. Existing rows
+/// are moved to the new catalogue: the legacy <c>Started</c> status is folded into
+/// <c>Active</c> and a lost run, which was closed as <c>Failed</c> with the <c>Defeat</c>
+/// cause, becomes <c>Defeated</c>.
 /// </summary>
+/// <remarks>
+/// An earlier version of this change was published under another migration id and may already
+/// have run on a preview database, so the column is added only when missing. The column keeps
+/// its <c>now()</c> default so that the previous version of Player, which does not write
+/// <c>created_at</c>, still inserts sessions while both versions run side by side.
+/// </remarks>
 public partial class TrackSessionLifecycle : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<DateTimeOffset>(
-            name: "created_at",
-            table: "game_session",
-            type: "timestamp with time zone",
-            nullable: false,
-            defaultValueSql: "now()"
+        migrationBuilder.Sql(
+            "ALTER TABLE game_session ADD COLUMN IF NOT EXISTS created_at timestamp with time zone NOT NULL DEFAULT now();"
         );
 
         // A session was created by its first transition; fall back to its first known date.
@@ -39,9 +40,6 @@ public partial class TrackSessionLifecycle : Migration
             );
             """
         );
-
-        // The column is written by the application: a forgotten value must fail, not default.
-        migrationBuilder.Sql("ALTER TABLE game_session ALTER COLUMN created_at DROP DEFAULT;");
 
         migrationBuilder.Sql("UPDATE game_session SET status = 'Active' WHERE status = 'Started';");
         migrationBuilder.Sql(
@@ -62,20 +60,13 @@ public partial class TrackSessionLifecycle : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        // Paused and Pending did not exist: a session in these states was running or starting.
+        // Paused did not exist: a paused session was running.
         migrationBuilder.Sql("UPDATE game_session SET status = 'Active' WHERE status = 'Paused';");
-        migrationBuilder.Sql("UPDATE game_session SET status = 'Lobby' WHERE status = 'Pending';");
         migrationBuilder.Sql(
             "UPDATE game_session_transition SET source_status = 'Active' WHERE source_status = 'Paused';"
         );
         migrationBuilder.Sql(
             "UPDATE game_session_transition SET target_status = 'Active' WHERE target_status = 'Paused';"
-        );
-        migrationBuilder.Sql(
-            "UPDATE game_session_transition SET source_status = 'Lobby' WHERE source_status = 'Pending';"
-        );
-        migrationBuilder.Sql(
-            "UPDATE game_session_transition SET target_status = 'Lobby' WHERE target_status = 'Pending';"
         );
 
         // Defeated did not exist: a defeat was closed as Failed. Started was folded into Active,
@@ -90,6 +81,6 @@ public partial class TrackSessionLifecycle : Migration
             "UPDATE game_session_transition SET target_status = 'Failed' WHERE target_status = 'Defeated';"
         );
 
-        migrationBuilder.DropColumn(name: "created_at", table: "game_session");
+        migrationBuilder.Sql("ALTER TABLE game_session DROP COLUMN IF EXISTS created_at;");
     }
 }
