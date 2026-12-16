@@ -6,6 +6,7 @@ using Dungeon.Domain.ValueObjects;
 using Dungeon.Presentation.Grpc.Services;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
+using Google.Protobuf;
 using Grpc.Core;
 using MediatR;
 using Moq;
@@ -79,6 +80,39 @@ public class DungeonRunGrpcServiceTests
         _mediatorMock.Verify(mediator =>
             mediator.Send(
                 new GetDungeonRunByGameSessionIdQuery(SessionId),
+                It.IsAny<CancellationToken>()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task CreateDungeonRun_PlayerWireFields_KeepRequesterAndCreatorDistinct()
+    {
+        // Player sends the two strings by field number with Dungeon.Contracts 9.0.0.
+        Guid requester = Guid.NewGuid();
+        CreateDungeonRunRequest request = Request();
+        request.RequestedByPlayerId = string.Empty;
+        request.CreatorPlayerId = string.Empty;
+        using var buffer = new MemoryStream();
+        using (var output = new CodedOutputStream(buffer, leaveOpen: true))
+        {
+            output.WriteTag(6, WireFormat.WireType.LengthDelimited);
+            output.WriteString(requester.ToString());
+            output.WriteTag(7, WireFormat.WireType.LengthDelimited);
+            output.WriteString(CreatorId.ToString());
+        }
+        request.MergeFrom(buffer.ToArray());
+
+        await _service.CreateDungeonRun(
+            request,
+            new FakeServerCallContext(TestContext.Current.CancellationToken)
+        );
+
+        _mediatorMock.Verify(mediator =>
+            mediator.Send(
+                It.Is<CreateDungeonRunCommand>(command =>
+                    command.RequestedByPlayerId == requester && command.CreatorPlayerId == CreatorId
+                ),
                 It.IsAny<CancellationToken>()
             )
         );
@@ -188,6 +222,7 @@ public class DungeonRunGrpcServiceTests
             { "hero_id", "42" },
             { "player_id", "" },
             { "requested_by_player_id", "" },
+            { "creator_player_id", "" },
             { "creator_player_id", "not-a-uuid" },
         };
 

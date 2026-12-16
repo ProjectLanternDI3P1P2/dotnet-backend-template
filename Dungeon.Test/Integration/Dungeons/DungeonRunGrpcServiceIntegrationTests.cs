@@ -597,6 +597,26 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CreateDungeonRun_MissingStartIdentities_StoresNeitherRunNorEvent()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        CreateDungeonRunRequest request = Request(Guid.NewGuid(), Guid.NewGuid());
+        request.RequestedByPlayerId = string.Empty;
+        request.CreatorPlayerId = string.Empty;
+
+        Func<Task> act = () =>
+            Client.CreateDungeonRunAsync(request, cancellationToken: token).ResponseAsync;
+
+        (await act.Should().ThrowAsync<RpcException>())
+            .Which.StatusCode.Should()
+            .Be(StatusCode.InvalidArgument);
+        await using var scope = factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DungeonDbContext>();
+        (await db.DungeonRuns.AnyAsync(token)).Should().BeFalse();
+        (await db.OutboxMessages.AnyAsync(token)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task CreateDungeonRun_RequestNotFromTheCreator_IsPermissionDeniedWithoutARun()
     {
         // Arrange (AC-1.6)
