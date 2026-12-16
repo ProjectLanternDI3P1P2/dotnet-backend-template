@@ -4,7 +4,6 @@ using Player.Application.Features.GameSessionUseCase;
 using Player.Application.Features.GameSessionUseCase.CreateSoloLobby;
 using Player.Domain.Entities;
 using Player.Domain.Enums;
-using Player.Infrastructure.Persistence;
 
 namespace Player.Test.Integration.Players;
 
@@ -20,15 +19,13 @@ internal static class SessionScenarioExtensions
         Guid playerId = Guid.NewGuid();
         Guid heroId = Guid.NewGuid();
         string classCode = $"{prefix}-{heroId:N}";
-        await fixture.InScopeAsync(async services =>
+        await fixture.SeedAsync(context =>
         {
-            PlayerDbContext context = services.GetRequiredService<PlayerDbContext>();
             context.Players.Add(
                 new Player.Domain.Entities.Player
                 {
                     Id = playerId,
                     DisplayName = $"{prefix}-player",
-                    PublicHandle = PlayerPublicHandle.Create($"{prefix}-player", playerId),
                     AccountStatus = "Active",
                     CreatedAt = DateTimeOffset.UtcNow,
                 }
@@ -52,8 +49,7 @@ internal static class SessionScenarioExtensions
                     CreatedAt = DateTimeOffset.UtcNow,
                 }
             );
-            await context.SaveChangesAsync();
-            return 0;
+            return Task.CompletedTask;
         });
         return (playerId, heroId);
     }
