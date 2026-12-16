@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: ProjectLanternDI3P1P2/platform-gitops/.github/workflows/publish-and-promote.yaml@1b6a6b17433093218b9dbe63cebb5d7af6875117 # platform-gitops #99: same docker push for every image, sign before any pull
+    uses: ProjectLanternDI3P1P2/platform-gitops/.github/workflows/publish-and-promote.yaml@b23f9ac3ea77632c8654567473901f33bf32fde7 # platform-gitops #169: sign the provenance attestation so Harbor serves it
     with:
       application: dungeon
       image: 10.4.111.200:18443/lantern/dungeon-backend
