@@ -65,7 +65,6 @@ public sealed class StartSessionCommandHandler(
         }
 
         DateTimeOffset now = clock.UtcNow;
-        session.Status = GameSessionStatus.Active;
         session.DungeonRunId = run.Id;
         session.DungeonLevel = run.DungeonLevel;
         foreach (GameSessionMember member in roster)
@@ -75,18 +74,13 @@ public sealed class StartSessionCommandHandler(
         }
         session.DungeonSeed = run.Seed;
         session.StartedAt = now;
-        session.LastActiveAt = now;
-        repository.AddTransition(
-            new GameSessionTransition
-            {
-                Id = Guid.NewGuid(),
-                SessionId = session.Id,
-                SourceStatus = GameSessionStatus.Lobby,
-                TargetStatus = GameSessionStatus.Active,
-                Cause = "DungeonRunCreated",
-                Actor = "dungeon",
-                OccurredAt = now,
-            }
+        GameSessionTransitions.Apply(
+            repository,
+            session,
+            GameSessionStatus.Active,
+            cause: "DungeonRunCreated",
+            actor: "dungeon",
+            now
         );
         repository.AddIdempotencyKey(
             new IdempotencyKey

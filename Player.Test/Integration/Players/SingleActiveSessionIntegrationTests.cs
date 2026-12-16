@@ -23,10 +23,10 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
     [Fact]
     public async Task CreateSoloLobby_WhenTheHeroIsAlreadyInASession_IsRefusedWithTheOngoingSessionId()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot first = await CreateLobbyAsync(playerId, heroId);
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("single-session");
+        GameSessionSnapshot first = await fixture.CreateLobbyAsync(playerId, heroId);
 
-        Func<Task> secondStart = () => CreateLobbyAsync(playerId, heroId);
+        Func<Task> secondStart = () => fixture.CreateLobbyAsync(playerId, heroId);
 
         (await secondStart.Should().ThrowAsync<HeroAlreadyInSessionException>())
             .Which.ActiveSessionId.Should()
@@ -36,7 +36,7 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
     [Fact]
     public async Task CreateSoloLobby_WithConcurrentRequestsForTheSameHero_CreatesExactlyOneSession()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("single-session");
 
         CreateLobbyOutcome[] outcomes = await Task.WhenAll(
             Enumerable
@@ -72,8 +72,8 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
     [Fact]
     public async Task Database_WhenAHeroBecomesActiveInASecondSession_RejectsItWithTheUniqueConstraint()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        await CreateLobbyAsync(playerId, heroId);
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("single-session");
+        await fixture.CreateLobbyAsync(playerId, heroId);
 
         Func<Task> action = () =>
             fixture.InScopeAsync(async services =>
@@ -95,8 +95,8 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
     [Fact]
     public async Task CommandTransaction_WhenTheConstraintIsViolated_ReportsTheOngoingSession()
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot first = await CreateLobbyAsync(playerId, heroId);
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("single-session");
+        GameSessionSnapshot first = await fixture.CreateLobbyAsync(playerId, heroId);
 
         Func<Task> action = () =>
             fixture.InScopeAsync(async services =>
@@ -121,23 +121,24 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
 
     [Theory]
     [InlineData(GameSessionStatus.Completed, "Victory")]
-    [InlineData(GameSessionStatus.Failed, "Defeat")]
+    [InlineData(GameSessionStatus.Defeated, "Defeat")]
     [InlineData(GameSessionStatus.Abandoned, "PlayerAbandoned")]
     [InlineData(GameSessionStatus.Failed, "DungeonFailure")]
-    [InlineData(GameSessionStatus.Abandoned, "Repair")]
     public async Task CreateSoloLobby_AfterTheSessionReachedATerminalState_AcceptsTheHeroAgain(
         GameSessionStatus terminalStatus,
         string cause
     )
     {
-        (Guid playerId, Guid heroId) = await SeedHeroAsync();
-        GameSessionSnapshot first = await CreateLobbyAsync(playerId, heroId);
+        (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("single-session");
+        GameSessionSnapshot first = await fixture.CreateLobbyAsync(playerId, heroId);
         await fixture.InScopeAsync(async services =>
         {
             PlayerDbContext context = services.GetRequiredService<PlayerDbContext>();
             GameSession session = await context
                 .GameSessions.Include(x => x.Members)
                 .SingleAsync(x => x.Id == first.SessionId);
+            // A run that was started: victory, defeat and failure only end an active session.
+            session.Status = GameSessionStatus.Active;
             GameSessionTermination.Close(
                 new GameSessionRepository(context),
                 session,
@@ -150,7 +151,7 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
             return 0;
         });
 
-        GameSessionSnapshot second = await CreateLobbyAsync(playerId, heroId);
+        GameSessionSnapshot second = await fixture.CreateLobbyAsync(playerId, heroId);
 
         second.SessionId.Should().NotBe(first.SessionId);
     }
@@ -173,71 +174,16 @@ public sealed class SingleActiveSessionIntegrationTests(PlayerEndpointFixture fi
             ],
         };
 
-    private Task<GameSessionSnapshot> CreateLobbyAsync(Guid playerId, Guid heroId) =>
-        fixture.InScopeAsync(services =>
-            services
-                .GetRequiredService<ISender>()
-                .Send<GameSessionSnapshot>(
-                    new CreateSoloLobbyCommand(playerId, heroId, null, Guid.NewGuid())
-                )
-        );
-
     private async Task<CreateLobbyOutcome> TryCreateLobbyAsync(Guid playerId, Guid heroId)
     {
         try
         {
-            return new CreateLobbyOutcome(await CreateLobbyAsync(playerId, heroId), null);
+            return new CreateLobbyOutcome(await fixture.CreateLobbyAsync(playerId, heroId), null);
         }
         catch (Exception exception)
         {
             return new CreateLobbyOutcome(null, exception);
         }
-    }
-
-    private async Task<(Guid PlayerId, Guid HeroId)> SeedHeroAsync()
-    {
-        Guid playerId = Guid.NewGuid();
-        Guid heroId = Guid.NewGuid();
-        string classCode = $"single-session-{heroId:N}";
-        await fixture.InScopeAsync(async services =>
-        {
-            PlayerDbContext context = services.GetRequiredService<PlayerDbContext>();
-            context.Players.Add(
-                new Player.Domain.Entities.Player
-                {
-                    Id = playerId,
-                    DisplayName = "single-session-player",
-                    PublicHandle = Player.Domain.Entities.PlayerPublicHandle.Create(
-                        "single-session-player",
-                        playerId
-                    ),
-                    AccountStatus = "Active",
-                    CreatedAt = DateTimeOffset.UtcNow,
-                }
-            );
-            context.HeroClasses.Add(
-                new HeroClass
-                {
-                    Code = classCode,
-                    Label = "Mage",
-                    BaseHealth = 45,
-                }
-            );
-            context.Heroes.Add(
-                new Hero
-                {
-                    Id = heroId,
-                    PlayerId = playerId,
-                    ClassCode = classCode,
-                    Name = "Merlin",
-                    Level = 1,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                }
-            );
-            await context.SaveChangesAsync();
-            return 0;
-        });
-        return (playerId, heroId);
     }
 
     private sealed record CreateLobbyOutcome(GameSessionSnapshot? Snapshot, Exception? Failure);

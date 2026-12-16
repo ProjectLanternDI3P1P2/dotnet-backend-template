@@ -113,6 +113,10 @@ public sealed record SessionStateChanged(
     Guid? DungeonRunId,
     string? DungeonSeed,
     string? FailureReason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? LastActiveAt,
+    DateTimeOffset? EndedAt,
     bool AlreadyExists,
     int? DungeonLevel = null
 )
@@ -127,6 +131,10 @@ public sealed record SessionStateChanged(
             session.DungeonRunId,
             session.DungeonSeed,
             session.FailureReason,
+            session.CreatedAt,
+            session.StartedAt,
+            session.LastActiveAt,
+            session.EndedAt,
             session.AlreadyExists,
             session.DungeonLevel
         );

@@ -321,7 +321,7 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
                 session => session.EndedAt is not null,
                 cancellationToken
             );
-            closed.Status.Should().Be(GameSessionStatus.Failed);
+            closed.Status.Should().Be(GameSessionStatus.Defeated);
             closed.Members.Single().Hero.Level.Should().Be(4);
             closed.Members.Single().Hero.DungeonLevel.Should().Be(1);
             closed.TerminationReason.Should().Be("Defeat");
