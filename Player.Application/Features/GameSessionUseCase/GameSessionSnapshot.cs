@@ -20,7 +20,8 @@ public sealed record GameSessionSnapshot(
     DateTimeOffset? StartedAt,
     DateTimeOffset? LastActiveAt,
     DateTimeOffset? EndedAt,
-    bool AlreadyExists
+    bool AlreadyExists,
+    int? DungeonLevel = null
 )
 {
     public static GameSessionSnapshot From(GameSession session, bool alreadyExists = false) =>
@@ -37,12 +38,19 @@ public sealed record GameSessionSnapshot(
             session.StartedAt,
             session.LastActiveAt,
             session.EndedAt,
-            alreadyExists
+            alreadyExists,
+            session.DungeonLevel
         );
 }
 
-public sealed record SessionHero(Guid Id, string Name, string ClassCode, int Level)
+public sealed record SessionHero(
+    Guid Id,
+    string Name,
+    string ClassCode,
+    int Level,
+    int DungeonLevel = 1
+)
 {
     public static SessionHero From(Hero hero) =>
-        new(hero.Id, hero.Name, hero.ClassCode, hero.Level);
+        new(hero.Id, hero.Name, hero.ClassCode, hero.Level, hero.DungeonLevel);
 }

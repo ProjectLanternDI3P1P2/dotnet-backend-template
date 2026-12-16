@@ -2,6 +2,7 @@ using FluentAssertions;
 using Leaderboard.Contracts.Collection.V1;
 using Moq;
 using Player.Application.Features.GameSessionUseCase.CloseEndedRun;
+using Player.Application.Ports;
 using Player.Domain.Entities;
 using Player.Domain.Enums;
 using Player.Domain.Repositories;
@@ -35,11 +36,11 @@ public sealed class CloseEndedRunCommandHandlerTests
     {
         GameSession session = ActiveSession();
 
-        await _handler.Handle(
-            new CloseEndedRunCommand(session.Id, session.DungeonRunId!.Value, outcome),
-            TestContext.Current.CancellationToken
-        );
+        await _handler.Handle(End(session, outcome), TestContext.Current.CancellationToken);
 
+        session.ProgressionRecorded.Should().BeTrue();
+        session.Members.Single().DungeonLevelAfter.Should().Be(outcome == RunOutcome.Won ? 2 : 1);
+        session.Members.Single().Hero.DungeonLevel.Should().Be(outcome == RunOutcome.Won ? 2 : 1);
         session.Status.Should().Be(expectedStatus);
         session.TerminationReason.Should().Be(expectedCause);
         session.EndedAt.Should().Be(Now);
@@ -52,7 +53,10 @@ public sealed class CloseEndedRunCommandHandlerTests
         GameSession session = ActiveSession();
 
         await _handler.Handle(
-            new CloseEndedRunCommand(session.Id, Guid.NewGuid(), RunOutcome.Lost),
+            End(session, RunOutcome.Lost) with
+            {
+                DungeonRunId = Guid.NewGuid(),
+            },
             TestContext.Current.CancellationToken
         );
 
@@ -64,7 +68,14 @@ public sealed class CloseEndedRunCommandHandlerTests
     public async Task Handle_UnknownSession_ChangesNothing()
     {
         await _handler.Handle(
-            new CloseEndedRunCommand(Guid.NewGuid(), Guid.NewGuid(), RunOutcome.Lost),
+            new CloseEndedRunCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                RunOutcome.Lost,
+                1,
+                Now,
+                new HashSet<DungeonParticipant>()
+            ),
             TestContext.Current.CancellationToken
         );
 
@@ -75,31 +86,104 @@ public sealed class CloseEndedRunCommandHandlerTests
     public async Task Handle_DeliveredTwice_ClosesTheSessionOnce()
     {
         GameSession session = ActiveSession();
-        CloseEndedRunCommand command = new(
-            session.Id,
-            session.DungeonRunId!.Value,
-            RunOutcome.Lost
-        );
+        CloseEndedRunCommand command = End(session, RunOutcome.Won);
 
         await _handler.Handle(command, TestContext.Current.CancellationToken);
         await _handler.Handle(command, TestContext.Current.CancellationToken);
 
+        session.Members.Single().Hero.DungeonLevel.Should().Be(2);
         _repository.Verify(x => x.AddTransition(It.IsAny<GameSessionTransition>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData(true, true, 4)]
+    [InlineData(false, false, 4)]
+    [InlineData(false, true, 3)]
+    public async Task Handle_OnlyHeroesStillPresentAtFourthBossProgress(
+        bool left,
+        bool included,
+        uint floor
+    )
+    {
+        GameSession session = ActiveSession();
+        GameSessionMember member = session.Members.Single();
+        if (left)
+            member.LeftAt = Now.AddMinutes(-1);
+        CloseEndedRunCommand command = End(session, RunOutcome.Won) with
+        {
+            FinalFloorNumber = floor,
+        };
+        if (!included)
+            command = command with { Participants = new HashSet<DungeonParticipant>() };
+
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        member.Hero.DungeonLevel.Should().Be(1);
+        member.DungeonLevelAfter.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Handle_DepartureAfterVictoryBeforeDelivery_PreservesTheWin()
+    {
+        GameSession session = ActiveSession();
+        GameSessionMember member = session.Members.Single();
+        member.MemberStatus = GameSessionMemberStatus.Left;
+        member.LeftAt = Now.AddMinutes(-1);
+        CloseEndedRunCommand command = End(session, RunOutcome.Won) with
+        {
+            OccurredAt = Now.AddMinutes(-2),
+        };
+        await _handler.Handle(command, TestContext.Current.CancellationToken);
+
+        member.Hero.DungeonLevel.Should().Be(2);
+        member.DungeonLevelAfter.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Handle_LegacySessionClosesWithoutBackfillingWins()
+    {
+        GameSession session = ActiveSession();
+        session.DungeonLevel = null;
+        await _handler.Handle(End(session, RunOutcome.Won), TestContext.Current.CancellationToken);
+
+        session.Status.Should().Be(GameSessionStatus.Completed);
+        session.Members.Single().Hero.DungeonLevel.Should().Be(1);
+        session.ProgressionRecorded.Should().BeFalse();
+    }
+
+    private static CloseEndedRunCommand End(GameSession session, RunOutcome outcome) =>
+        new(
+            session.Id,
+            session.DungeonRunId!.Value,
+            outcome,
+            4,
+            Now,
+            session
+                .Members.Select(member => new DungeonParticipant(
+                    member.HeroId,
+                    member.Hero.PlayerId
+                ))
+                .ToHashSet()
+        );
+
     private GameSession ActiveSession()
     {
+        Guid runId = Guid.NewGuid();
         GameSession session = new()
         {
             Id = Guid.NewGuid(),
             Status = GameSessionStatus.Active,
             Mode = "Solo",
-            DungeonRunId = Guid.NewGuid(),
+            DungeonRunId = runId,
+            DungeonLevel = 1,
             Members =
             [
                 new GameSessionMember
                 {
                     HeroId = Guid.NewGuid(),
+                    Hero = new Hero { PlayerId = Guid.NewGuid() },
+                    DungeonRunId = runId,
+                    DungeonLevelAtStart = 1,
                     MemberStatus = GameSessionMemberStatus.Active,
                 },
             ],

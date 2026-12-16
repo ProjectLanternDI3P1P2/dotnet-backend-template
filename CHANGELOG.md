@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.9.0](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.8.0...v1.9.0) (2026-12-15)
+
+
+### Added
+
+* **hero:** expose internal ranking profiles ([8ca4ca3](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/8ca4ca3a7434869974583ece9400915db42faee0))
+* **player:** track dungeon progression per hero and replicate combat levels ([35aecb9](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/35aecb99a60b2aade788589e098305aeacbfb9f5))
+* **player:** track personal dungeon progression and apply hero level changes ([55805f7](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/55805f7ae71852dfc67a7fa14fb0c1a0fb1f931f))
+
+## [1.8.0](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.7.0...v1.8.0) (2026-12-15)
+
+
+### Added
+
+* **signalr:** distribute hub messages through Redis ([ad1b4f4](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/ad1b4f4e9d860f7c42e201af3fbd595ff6eedcfc))
+* **signalr:** distribute hub messages through Redis ([d1dae21](https://github.com/ProjectLanternDI3P1P2/player-backend/commit/d1dae21d0a9869c307b36a0bc96e2f543dbca181))
+
 ## [1.7.0](https://github.com/ProjectLanternDI3P1P2/player-backend/compare/v1.6.2...v1.7.0) (2026-12-15)
 
 

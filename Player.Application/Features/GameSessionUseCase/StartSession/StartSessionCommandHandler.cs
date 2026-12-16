@@ -4,7 +4,6 @@ using MediatR;
 using Player.Application.Ports;
 using Player.Domain.Entities;
 using Player.Domain.Enums;
-using Player.Domain.Exceptions;
 using Player.Domain.Repositories;
 using Player.Domain.Services;
 
@@ -39,12 +38,11 @@ public sealed class StartSessionCommandHandler(
             return preparation.ExistingSnapshot;
         GameSession session = preparation.Lobby!;
 
-        IReadOnlyList<DungeonParticipant> participants = session
-            .Members.Where(member => member.MemberStatus == GameSessionMemberStatus.Active)
+        GameSessionMember[] roster = session.Members.Where(member => member.IsPresent).ToArray();
+        int dungeonLevel = MatchmakingGroup.GetDungeonLevel(roster);
+        DungeonParticipant[] participants = roster
             .Select(member => new DungeonParticipant(member.HeroId, member.Hero.PlayerId))
             .ToArray();
-        if (participants.Count == 0)
-            throw new ConflictException("A session requires at least one active hero.");
 
         DungeonRun run;
         try
@@ -53,6 +51,7 @@ public sealed class StartSessionCommandHandler(
                 request.IdempotencyKey,
                 session.Id,
                 participants,
+                dungeonLevel,
                 session.DungeonSeed,
                 cancellationToken
             );
@@ -67,6 +66,12 @@ public sealed class StartSessionCommandHandler(
 
         DateTimeOffset now = clock.UtcNow;
         session.DungeonRunId = run.Id;
+        session.DungeonLevel = run.DungeonLevel;
+        foreach (GameSessionMember member in roster)
+        {
+            member.DungeonRunId = run.Id;
+            member.DungeonLevelAtStart = member.Hero.DungeonLevel;
+        }
         session.DungeonSeed = run.Seed;
         session.StartedAt = now;
         GameSessionTransitions.Apply(

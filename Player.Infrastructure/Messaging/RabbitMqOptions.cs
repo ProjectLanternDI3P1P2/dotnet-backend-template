@@ -17,4 +17,5 @@ public sealed class RabbitMqOptions
 
     /// <summary>Player's own queue of run ends, declared and bound by Player.</summary>
     public string DungeonRunEndedQueueName { get; init; } = "player.dungeon-run-ended";
+    public string LevelUpQueueName { get; init; } = "player.level-up";
 }

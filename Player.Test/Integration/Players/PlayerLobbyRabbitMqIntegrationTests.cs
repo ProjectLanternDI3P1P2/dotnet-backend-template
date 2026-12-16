@@ -79,6 +79,7 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
                     ["RabbitMq:UserName"] = user,
                     ["RabbitMq:Password"] = password,
                     ["RabbitMq:ExchangeName"] = exchange,
+                    ["RabbitMq:LevelUpQueueName"] = $"player.level-up.{Guid.NewGuid():N}",
                 }
             );
             builder
@@ -170,7 +171,7 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
     }
 
     [Fact]
-    public async Task DungeonRunEnded_ForTheRunOfAnActiveSession_ClosesTheSessionAndReleasesTheHero()
+    public async Task LevelUp_DuringActiveRun_RemainsOnTheHeroAfterDefeat()
     {
         string host = Environment.GetEnvironmentVariable("PLAYER_TEST_RABBITMQ_HOST") ?? "";
         Assert.SkipWhen(
@@ -203,6 +204,28 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
         );
         string exchange = $"dungeon.events.{Guid.NewGuid():N}";
         string queue = $"player.dungeon-run-ended.{Guid.NewGuid():N}";
+        string progression = $"progression.events.{Guid.NewGuid():N}";
+        string levels = $"player.level-up.{Guid.NewGuid():N}";
+        await channel.ExchangeDeclareAsync(
+            progression,
+            ExchangeType.Topic,
+            durable: true,
+            cancellationToken: cancellationToken
+        );
+        await channel.QueueDeclareAsync(
+            levels,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+            cancellationToken: cancellationToken
+        );
+        await channel.QueueBindAsync(
+            levels,
+            progression,
+            LevelUpConsumer.RoutingKey,
+            cancellationToken: cancellationToken
+        );
         await channel.ExchangeDeclareAsync(
             exchange,
             ExchangeType.Topic,
@@ -228,6 +251,7 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
                     ["RabbitMq:ExchangeName"] = $"player.events.{Guid.NewGuid():N}",
                     ["RabbitMq:DungeonExchangeName"] = exchange,
                     ["RabbitMq:DungeonRunEndedQueueName"] = queue,
+                    ["RabbitMq:LevelUpQueueName"] = levels,
                 }
             );
             builder
@@ -247,6 +271,42 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
             Guid runId = Guid.NewGuid();
             await StartRunAsync(player.Services, lobby.SessionId, runId, cancellationToken);
 
+            await WaitForConsumerAsync(connection, levels, cancellationToken);
+            var levelUp = new GameEventEnvelope
+            {
+                EnvelopeVersion = 1,
+                MessageId = Guid.NewGuid().ToString("D"),
+                TransactionId = Guid.NewGuid().ToString("D"),
+                ProducerSquad = ProducerSquad.Progression,
+                EventType = "progression.level-up",
+                EventVersion = 1,
+                OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+                LevelUp = new LevelUp
+                {
+                    XpAwardId = Guid.NewGuid().ToString("D"),
+                    Actor = new Actor
+                    {
+                        HeroId = heroId.ToString("D"),
+                        PlayerId = lobby.CreatorPlayerId.ToString("D"),
+                    },
+                    PreviousLevel = 1,
+                    NewLevel = 4,
+                },
+            };
+            await channel.BasicPublishAsync(
+                progression,
+                LevelUpConsumer.RoutingKey,
+                levelUp.ToByteArray(),
+                cancellationToken
+            );
+            GameSession active = await WaitForSessionAsync(
+                player.Services,
+                lobby.SessionId,
+                session => session.Members.Single().Hero.Level == 4,
+                cancellationToken
+            );
+            active.Status.Should().Be(GameSessionStatus.Active);
+
             await WaitForConsumerAsync(connection, queue, cancellationToken);
             await channel.BasicPublishAsync(
                 exchange,
@@ -262,6 +322,8 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
                 cancellationToken
             );
             closed.Status.Should().Be(GameSessionStatus.Failed);
+            closed.Members.Single().Hero.Level.Should().Be(4);
+            closed.Members.Single().Hero.DungeonLevel.Should().Be(1);
             closed.TerminationReason.Should().Be("Defeat");
             closed
                 .Members.Should()
@@ -270,6 +332,14 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
         }
         finally
         {
+            await channel.QueueDeleteAsync(
+                levels,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+            await channel.ExchangeDeleteAsync(
+                progression,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
             await channel.QueueDeleteAsync(
                 queue,
                 cancellationToken: TestContext.Current.CancellationToken
@@ -370,6 +440,7 @@ public sealed class PlayerLobbyRabbitMqIntegrationTests
             GameSession session = await database
                 .GameSessions.AsNoTracking()
                 .Include(candidate => candidate.Members)
+                    .ThenInclude(member => member.Hero)
                 .SingleAsync(candidate => candidate.Id == sessionId, cancellationToken);
             if (condition(session))
             {

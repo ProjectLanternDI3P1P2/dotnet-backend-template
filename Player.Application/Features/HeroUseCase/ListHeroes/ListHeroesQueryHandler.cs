@@ -47,7 +47,8 @@ public sealed class ListHeroesQueryHandler(IHeroRepository repository)
             HeroAppearance.From(hero),
             openSession is null
                 ? null
-                : new HeroActiveSession(openSession.Id, openSession.Status.ToString())
+                : new HeroActiveSession(openSession.Id, openSession.Status.ToString()),
+            hero.DungeonLevel
         );
     }
 }

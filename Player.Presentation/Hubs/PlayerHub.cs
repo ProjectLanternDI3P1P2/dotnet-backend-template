@@ -117,7 +117,8 @@ public sealed record SessionStateChanged(
     DateTimeOffset? StartedAt,
     DateTimeOffset? LastActiveAt,
     DateTimeOffset? EndedAt,
-    bool AlreadyExists
+    bool AlreadyExists,
+    int? DungeonLevel = null
 )
 {
     public static SessionStateChanged From(GameSessionSnapshot session) =>
@@ -134,6 +135,7 @@ public sealed record SessionStateChanged(
             session.StartedAt,
             session.LastActiveAt,
             session.EndedAt,
-            session.AlreadyExists
+            session.AlreadyExists,
+            session.DungeonLevel
         );
 }

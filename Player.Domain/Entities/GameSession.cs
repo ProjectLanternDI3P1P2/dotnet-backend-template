@@ -10,6 +10,7 @@ public sealed class GameSession
     public GameSessionStatus Status { get; set; }
     public string Mode { get; set; } = string.Empty;
     public Guid? DungeonRunId { get; set; }
+    public int? DungeonLevel { get; set; }
     public string? DungeonSeed { get; set; }
     public bool ProgressionRecorded { get; set; }
 

@@ -5,6 +5,11 @@ namespace Player.Domain.Repositories;
 public interface IGameSessionRepository
 {
     Task<IdempotencyKey?> GetIdempotencyKeyAsync(Guid key, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, DateTimeOffset>?> GetRunDeparturesAsync(
+        Guid sessionId,
+        Guid runId,
+        CancellationToken cancellationToken
+    );
     Task<GameSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken);
     Task<GameSession?> GetByIdForUpdateAsync(Guid sessionId, CancellationToken cancellationToken);
     Task<Hero?> GetActiveHeroForUpdateAsync(
