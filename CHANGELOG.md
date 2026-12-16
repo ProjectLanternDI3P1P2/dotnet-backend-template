@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.12.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.11.0...v2.12.0) (2026-12-16)
+
+
+### Added
+
+* **dungeon:** resolve the gateway identity with Player.Contracts 8 ([d475d91](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/d475d911463cf704cfcb85e8b46194214a105e9c))
+* **dungeon:** return the class of the run heroes ([11c78d4](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/11c78d48eaa141302599ad2f1d9fc40aac30a80d))
+* **dungeon:** return the class of the run heroes ([32e4293](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/32e42935de3f1ff0dadb6eec6efb2da5b563106c))
+
+
+### Fixed
+
+* **dungeon:** resolve the chest opener from the authenticated party member ([e33b22f](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/e33b22ff8775a915a0512af35e8721726ca39033))
+* **dungeon:** resolve the chest opener from the authenticated party member ([69ec71a](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/69ec71a9521df037ac0df66c9e1a1231094084e6))
+
 ## [2.11.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.10.0...v2.11.0) (2026-12-16)
 
 
