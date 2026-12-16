@@ -231,4 +231,3 @@ sequenceDiagram
 
 - Orchestration des combats de salle ; l'ouverture des coffres passe déjà par
   l'API HTTP Dungeon puis par `GenerateChestLoot` en gRPC vers Reward.
-- gRPC `AbandonDungeonRun`.
