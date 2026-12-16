@@ -66,12 +66,15 @@ public class GetDungeonRunHeroesQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_Party_KeepsTheOrderOfTheRunAndFallsBackHeroByHero()
+    public async Task Handle_Party_SortsTheHeroesByIdAndFallsBackHeroByHero()
     {
         // Arrange
         Guid described = Guid.NewGuid();
         Guid unknown = Guid.NewGuid();
-        DungeonRun run = StoredRun(unknown, described);
+        // Held in descending id order, so that the handler has to sort them.
+        DungeonRun run = StoredRun([
+            .. new[] { described, unknown }.OrderByDescending(heroId => heroId),
+        ]);
         HeroAppearance bald = new(2, "bald", null);
         _appearanceClientMock
             .Setup(client => client.GetAppearanceAsync(described, It.IsAny<CancellationToken>()))
@@ -86,13 +89,13 @@ public class GetDungeonRunHeroesQueryHandlerTests
             TestContext.Current.CancellationToken
         );
 
-        // Assert
-        result
-            .Heroes.Should()
-            .Equal(
-                new RunHeroResult(unknown, HeroAppearance.Default, true),
-                new RunHeroResult(described, bald, false)
-            );
+        // Assert: whatever order the run holds them in, the same sorted list every time.
+        RunHeroResult[] expected =
+        [
+            new(unknown, HeroAppearance.Default, true),
+            new(described, bald, false),
+        ];
+        result.Heroes.Should().Equal(expected.OrderBy(hero => hero.HeroId));
     }
 
     [Fact]

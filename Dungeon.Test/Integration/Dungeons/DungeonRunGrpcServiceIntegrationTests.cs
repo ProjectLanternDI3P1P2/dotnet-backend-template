@@ -120,12 +120,14 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
 
         // Assert
         heroes!.RunId.Should().Be(Guid.Parse(response.RunId));
-        heroes
-            .Heroes.Should()
-            .Equal(
-                new RunHeroResult(customized, chosen, false),
-                new RunHeroResult(unknown, HeroAppearance.Default, true)
-            );
+        // Read back from PostgreSQL, where the participants have no order of their own:
+        // the endpoint sorts them by hero id.
+        RunHeroResult[] expected =
+        [
+            new(customized, chosen, false),
+            new(unknown, HeroAppearance.Default, true),
+        ];
+        heroes.Heroes.Should().Equal(expected.OrderBy(hero => hero.HeroId));
     }
 
     [Fact]

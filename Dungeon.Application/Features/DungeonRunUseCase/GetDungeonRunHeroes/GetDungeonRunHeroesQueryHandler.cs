@@ -24,10 +24,11 @@ public sealed class GetDungeonRunHeroesQueryHandler(
         // Read from Player on every load and never stored: an appearance changed in the hero
         // editor shows the next time a run is loaded. The heroes of a party are read together;
         // the party is capped by CreateDungeonRunValidator, so is the number of calls.
+        // Sorted by hero id: the participants are rows of their own table, which PostgreSQL
+        // returns in no particular order, and a client must get the same list on every load.
         RunHeroResult[] heroes = await Task.WhenAll(
-            run.Participants.Select(participant =>
-                ReadHeroAsync(participant.HeroId, cancellationToken)
-            )
+            run.Participants.OrderBy(participant => participant.HeroId)
+                .Select(participant => ReadHeroAsync(participant.HeroId, cancellationToken))
         );
 
         return new GetDungeonRunHeroesResult { RunId = run.Id, Heroes = heroes };
