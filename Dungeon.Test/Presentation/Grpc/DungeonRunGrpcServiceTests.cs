@@ -6,7 +6,6 @@ using Dungeon.Domain.ValueObjects;
 using Dungeon.Presentation.Grpc.Services;
 using Dungeon.Test.TestSupport;
 using FluentAssertions;
-using Google.Protobuf;
 using Grpc.Core;
 using MediatR;
 using Moq;
@@ -86,22 +85,18 @@ public class DungeonRunGrpcServiceTests
     }
 
     [Fact]
-    public async Task CreateDungeonRun_PlayerWireFields_KeepRequesterAndCreatorDistinct()
+    public void CreateDungeonRun_StartIdentities_KeepTheirContractFieldNumbers()
     {
-        // Player sends the two strings by field number with Dungeon.Contracts 9.0.0.
+        CreateDungeonRunRequest.RequestedByPlayerIdFieldNumber.Should().Be(6);
+        CreateDungeonRunRequest.CreatorPlayerIdFieldNumber.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task CreateDungeonRun_MapsRequesterAndCreatorIndependently()
+    {
         Guid requester = Guid.NewGuid();
         CreateDungeonRunRequest request = Request();
-        request.RequestedByPlayerId = string.Empty;
-        request.CreatorPlayerId = string.Empty;
-        using var buffer = new MemoryStream();
-        using (var output = new CodedOutputStream(buffer, leaveOpen: true))
-        {
-            output.WriteTag(6, WireFormat.WireType.LengthDelimited);
-            output.WriteString(requester.ToString());
-            output.WriteTag(7, WireFormat.WireType.LengthDelimited);
-            output.WriteString(CreatorId.ToString());
-        }
-        request.MergeFrom(buffer.ToArray());
+        request.RequestedByPlayerId = requester.ToString();
 
         await _service.CreateDungeonRun(
             request,

@@ -6,10 +6,12 @@ the Dungeon service.
 ## Installation
 
 Configure the organisation's GitHub Packages NuGet source, then pin a released
-version of the package. Run levels and combat facts require 9.0.0.
+version of the package. Version 10.0.0 exposes the requester and creator
+properties on `CreateDungeonRunRequest` and the initial run snapshot on
+`CreateDungeonRunResponse`.
 
 ```xml
-<PackageReference Include="Dungeon.Contracts" Version="9.0.0" />
+<PackageReference Include="Dungeon.Contracts" Version="[10.0.0]" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client` (or
@@ -69,13 +71,12 @@ both are echoed in the response trailers and carried by every Dungeon log.
 | `ALREADY_EXISTS` | `command_id` already started the run of another game session. |
 | `UNAVAILABLE`, `DEADLINE_EXCEEDED` | Transient: retry with the same `command_id`. |
 
-**Rollout.** Deploy Player with support for both fields before deploying the
-Dungeon server that requires them. Older servers ignore the additional fields.
-The published `Dungeon.Contracts` 9.0.0 client lacks the two properties used
-below. Player can send both as Protobuf strings by field number until it
-upgrades to a package generated from the [updated schema](Protos/dungeon_run_v1.proto).
-Omitting either ID returns `INVALID_ARGUMENT` before Dungeon stores a run or
-queues its start event.
+Use the generated request properties from the [run contract](Protos/dungeon_run_v1.proto).
+Player supplies the authenticated requester and reads the creator from the
+stored game session on every call, including retries. Deploy this client before
+deploying a server that requires both IDs. Older Dungeon servers ignore the
+additional fields. Omitting either ID on the new server returns `INVALID_ARGUMENT`
+before Dungeon stores a run or queues its start event.
 
 ```csharp
 var client = new DungeonRunService.DungeonRunServiceClient(channel);
