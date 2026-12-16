@@ -92,7 +92,7 @@ public sealed class DungeonRunGrpcServiceIntegrationTests : IAsyncLifetime
         // Arrange: one hero customized in Player's editor, one Player cannot describe.
         Guid customized = Guid.NewGuid();
         Guid unknown = Guid.NewGuid();
-        HeroAppearance chosen = new(5, "dap1", 9);
+        HeroAppearance chosen = new(5, "dap1", 9, "mage");
         factory!.Services.GetRequiredService<FakeHeroAppearanceClient>().Choose(customized, chosen);
         string creator = Guid.NewGuid().ToString();
         CreateDungeonRunRequest request = new()
