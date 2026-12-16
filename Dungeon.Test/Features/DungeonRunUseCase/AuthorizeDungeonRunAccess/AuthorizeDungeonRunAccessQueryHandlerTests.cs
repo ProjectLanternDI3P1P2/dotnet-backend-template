@@ -32,7 +32,10 @@ public class AuthorizeDungeonRunAccessQueryHandlerTests
     {
         // Arrange (AC-2.1)
         DungeonRun run = StoreRun([new PartyMember(Member, Guid.NewGuid())]);
-        _identity.Setup(client => client.ResolvePlayerIdAsync(MemberSubject, It.IsAny<CancellationToken>()))
+        _identity
+            .Setup(client =>
+                client.ResolvePlayerIdAsync(MemberSubject, It.IsAny<CancellationToken>())
+            )
             .ReturnsAsync(Member);
 
         // Act
@@ -47,7 +50,8 @@ public class AuthorizeDungeonRunAccessQueryHandlerTests
     {
         // Arrange (AC-2.4, AC-2.5): a valid identity, but not one of the party.
         DungeonRun run = StoreRun([new PartyMember(Member, Guid.NewGuid())]);
-        _identity.Setup(client => client.ResolvePlayerIdAsync("outsider", It.IsAny<CancellationToken>()))
+        _identity
+            .Setup(client => client.ResolvePlayerIdAsync("outsider", It.IsAny<CancellationToken>()))
             .ReturnsAsync(Guid.NewGuid());
 
         // Act
@@ -62,7 +66,10 @@ public class AuthorizeDungeonRunAccessQueryHandlerTests
     {
         DungeonRun run = StoreRun([new PartyMember(Member, Guid.NewGuid())]);
         string unmappedSubject = Member.ToString();
-        _identity.Setup(client => client.ResolvePlayerIdAsync(unmappedSubject, It.IsAny<CancellationToken>()))
+        _identity
+            .Setup(client =>
+                client.ResolvePlayerIdAsync(unmappedSubject, It.IsAny<CancellationToken>())
+            )
             .ReturnsAsync((Guid?)null);
 
         Func<Task> act = () => Authorize(run.Id, unmappedSubject, allowRunsWithoutRoster: false);
@@ -109,7 +116,8 @@ public class AuthorizeDungeonRunAccessQueryHandlerTests
     public async Task Handle_UnknownRun_IsNotFound()
     {
         // Act
-        Func<Task> act = () => Authorize(Guid.NewGuid(), MemberSubject, allowRunsWithoutRoster: true);
+        Func<Task> act = () =>
+            Authorize(Guid.NewGuid(), MemberSubject, allowRunsWithoutRoster: true);
 
         // Assert
         await act.Should().ThrowAsync<KeyNotFoundException>();

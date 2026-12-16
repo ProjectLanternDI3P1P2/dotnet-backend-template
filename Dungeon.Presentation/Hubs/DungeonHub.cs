@@ -334,7 +334,10 @@ public sealed class DungeonHub(
     private string? GetUserId()
     {
         string? userId = Context
-            .GetHttpContext()?.Request.Headers[UserIdHeader].FirstOrDefault()?.Trim();
+            .GetHttpContext()
+            ?.Request.Headers[UserIdHeader]
+            .FirstOrDefault()
+            ?.Trim();
         return string.IsNullOrWhiteSpace(userId) ? null : userId;
     }
 

@@ -33,13 +33,16 @@ public sealed class DungeonHubRosterIntegrationTests : IAsyncLifetime
     {
         database = await TestDatabase.CreateAsync($"dungeon_test_hub_roster_{Guid.NewGuid():N}");
         var identity = new Mock<IPlayerIdentityClient>();
-        identity.Setup(client =>
-            client.ResolvePlayerIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string subject, CancellationToken _) =>
-                subject.StartsWith("keycloak:", StringComparison.Ordinal)
-                && Guid.TryParse(subject.AsSpan("keycloak:".Length), out Guid playerId)
-                    ? playerId
-                    : (Guid?)null
+        identity
+            .Setup(client =>
+                client.ResolvePlayerIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(
+                (string subject, CancellationToken _) =>
+                    subject.StartsWith("keycloak:", StringComparison.Ordinal)
+                    && Guid.TryParse(subject.AsSpan("keycloak:".Length), out Guid playerId)
+                        ? playerId
+                        : (Guid?)null
             );
         factory = new DungeonWebApplicationFactory(
             database.ConnectionString,
