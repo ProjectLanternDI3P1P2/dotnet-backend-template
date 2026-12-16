@@ -20,12 +20,6 @@ namespace Player.Test.Integration.Players;
 [Collection(PlayerEndpointCollection.Name)]
 public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixture)
 {
-    // After the real lobby creation, whole seconds so that PostgreSQL returns them unchanged.
-    private static readonly DateTimeOffset Start = new(
-        DateTimeOffset.UtcNow.AddHours(1).Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond,
-        TimeSpan.Zero
-    );
-
     [Fact]
     public async Task GetSessionSnapshot_AfterTheLobbyWasCreated_ReturnsItsStateHeroesAndCreationDate()
     {
@@ -54,7 +48,7 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
     )
     {
         (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
-        (Guid sessionId, Guid runId) = await StartedSessionAsync(playerId, heroId);
+        (Guid sessionId, Guid runId, _) = await StartedSessionAsync(playerId, heroId);
 
         await EndRunAsync(sessionId, runId, outcome);
 
@@ -72,7 +66,7 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
     public async Task Transitions_EveryStateChange_IsPersistedInOrderWithItsCauseActorAndDate()
     {
         (Guid playerId, Guid heroId) = await fixture.SeedHeroAsync("lifecycle");
-        (Guid sessionId, _) = await StartedSessionAsync(playerId, heroId);
+        (Guid sessionId, _, DateTimeOffset started) = await StartedSessionAsync(playerId, heroId);
         await ChangeAsync(
             sessionId,
             (repository, session) =>
@@ -83,7 +77,7 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                     GameSessionStatus.Paused,
                     "PlayerPaused",
                     "player",
-                    Start.AddMinutes(10)
+                    started.AddSeconds(1)
                 );
                 GameSessionTermination.Close(
                     repository,
@@ -91,7 +85,7 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                     GameSessionStatus.Abandoned,
                     "PlayerAbandoned",
                     "player",
-                    Start.AddMinutes(20)
+                    started.AddSeconds(2)
                 );
             }
         );
@@ -127,7 +121,7 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                 .Skip(1)
                 .Select(t => t.OccurredAt)
                 .Should()
-                .Equal(Start, Start.AddMinutes(10), Start.AddMinutes(20));
+                .Equal(started, started.AddSeconds(1), started.AddSeconds(2));
         });
     }
 
@@ -147,12 +141,18 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                         GameSessionStatus.Paused,
                         "PlayerPaused",
                         "player",
-                        Start
+                        DateTimeOffset.UtcNow
                     )
             );
 
         await action.Should().ThrowAsync<InvalidSessionTransitionException>();
         (await ReadAsync(playerId, created.SessionId)).State.Should().Be("Lobby");
+        await fixture.AssertAsync(context =>
+            context
+                .GameSessionTransitions.Count(t => t.SessionId == created.SessionId)
+                .Should()
+                .Be(1, "only the lobby creation is on record")
+        );
     }
 
     [Fact]
@@ -184,32 +184,37 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
         await action.Should().ThrowAsync<ConflictException>();
     }
 
-    private async Task<(Guid SessionId, Guid RunId)> StartedSessionAsync(Guid playerId, Guid heroId)
+    private async Task<(Guid SessionId, Guid RunId, DateTimeOffset StartedAt)> StartedSessionAsync(
+        Guid playerId,
+        Guid heroId
+    )
     {
         GameSessionSnapshot created = await fixture.CreateLobbyAsync(playerId, heroId);
         Guid runId = Guid.NewGuid();
+        // After the lobby creation, in whole microseconds so that PostgreSQL returns it unchanged.
+        DateTimeOffset started = new(DateTimeOffset.UtcNow.Ticks / 10 * 10, TimeSpan.Zero);
         await ChangeAsync(
             created.SessionId,
             (repository, session) =>
             {
                 session.DungeonRunId = runId;
-                session.StartedAt = Start;
+                session.StartedAt = started;
                 GameSessionTransitions.Apply(
                     repository,
                     session,
                     GameSessionStatus.Active,
                     "DungeonRunCreated",
                     "dungeon",
-                    Start
+                    started
                 );
             }
         );
-        return (created.SessionId, runId);
+        return (created.SessionId, runId, started);
     }
 
     private async Task<Guid> PausedSessionAsync(Guid playerId, Guid heroId)
     {
-        (Guid sessionId, _) = await StartedSessionAsync(playerId, heroId);
+        (Guid sessionId, _, DateTimeOffset started) = await StartedSessionAsync(playerId, heroId);
         await ChangeAsync(
             sessionId,
             (repository, session) =>
@@ -219,7 +224,7 @@ public sealed class SessionLifecycleIntegrationTests(PlayerEndpointFixture fixtu
                     GameSessionStatus.Paused,
                     "PlayerPaused",
                     "player",
-                    Start.AddMinutes(10)
+                    started.AddSeconds(1)
                 )
         );
         return sessionId;
