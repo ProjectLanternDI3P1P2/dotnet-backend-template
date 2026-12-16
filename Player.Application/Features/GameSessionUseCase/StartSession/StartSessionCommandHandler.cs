@@ -48,11 +48,15 @@ public sealed class StartSessionCommandHandler(
         try
         {
             run = await dungeonClient.StartRunAsync(
-                request.IdempotencyKey,
-                session.Id,
-                participants,
-                dungeonLevel,
-                session.DungeonSeed,
+                new DungeonRunStart(
+                    CommandId: request.IdempotencyKey,
+                    SessionId: session.Id,
+                    RequestedByPlayerId: request.PlayerId,
+                    CreatorPlayerId: session.CreatorPlayerId,
+                    Participants: participants,
+                    DungeonLevel: dungeonLevel,
+                    Seed: session.DungeonSeed
+                ),
                 cancellationToken
             );
         }

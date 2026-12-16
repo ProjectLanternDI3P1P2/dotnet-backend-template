@@ -22,6 +22,20 @@ Les futurs clients doivent aussi lire :
 Ces clés/seuils sont une convention locale, pas des valeurs imposées par les ADR.
 Tout retry exige une opération rejouable et la conservation du `CommandId`.
 
+### Démarrage d’une session
+
+Déployer Player avant la version de Dungeon qui exige les deux identifiants
+dans `CreateDungeonRun`. Player transmet l’UUID du joueur authentifié dans
+`requested_by_player_id` (champ 6) et celui du créateur enregistré en base
+dans `creator_player_id` (champ 7). Le client SignalR ne choisit aucun des deux.
+Dungeon refuse un démarrage si l’un des identifiants manque ou s’ils diffèrent.
+
+Le paquet publié `Dungeon.Contracts` 9.0.0 ne déclare pas ces champs. Le client
+gRPC les sérialise comme deux chaînes Protobuf. Les anciennes versions de
+Dungeon les ignorent. Lors du passage à un paquet qui expose les deux propriétés,
+remplacer `AddStartIdentities` par leur affectation directe et conserver le test
+des numéros de champ.
+
 ## RabbitMQ
 
 Paramètres communs : `RabbitMq__Enabled`, `RabbitMq__HostName`,
