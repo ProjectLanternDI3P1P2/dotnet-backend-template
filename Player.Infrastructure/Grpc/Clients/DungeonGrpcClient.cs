@@ -1,5 +1,4 @@
 using Dungeon.Contracts.V1;
-using Google.Protobuf;
 using Grpc.Core;
 using Microsoft.Extensions.Options;
 using Player.Application.Ports;
@@ -22,6 +21,8 @@ public sealed class DungeonGrpcClient(
         {
             CommandId = start.CommandId.ToString(),
             GameSessionId = start.SessionId.ToString(),
+            RequestedByPlayerId = start.RequestedByPlayerId.ToString(),
+            CreatorPlayerId = start.CreatorPlayerId.ToString(),
             DungeonLevel = start.DungeonLevel,
             Seed = start.Seed ?? string.Empty,
         };
@@ -32,8 +33,6 @@ public sealed class DungeonGrpcClient(
                 PlayerId = participant.PlayerId.ToString(),
             })
         );
-
-        AddStartIdentities(request, start);
 
         try
         {
@@ -64,25 +63,5 @@ public sealed class DungeonGrpcClient(
         {
             throw new HttpRequestException("Dungeon is unavailable.", exception);
         }
-    }
-
-    // Dungeon.Contracts 9.0.0 predates these fields from dungeon_run_v1.proto.
-    // Protobuf preserves unknown fields on the wire. Replace this bridge with
-    // generated properties when the next Dungeon contract is published.
-    private static void AddStartIdentities(CreateDungeonRunRequest request, DungeonRunStart start)
-    {
-        const int requestedByPlayerIdFieldNumber = 6;
-        const int creatorPlayerIdFieldNumber = 7;
-
-        using var buffer = new MemoryStream();
-        using (var output = new CodedOutputStream(buffer, leaveOpen: true))
-        {
-            output.WriteTag(requestedByPlayerIdFieldNumber, WireFormat.WireType.LengthDelimited);
-            output.WriteString(start.RequestedByPlayerId.ToString());
-            output.WriteTag(creatorPlayerIdFieldNumber, WireFormat.WireType.LengthDelimited);
-            output.WriteString(start.CreatorPlayerId.ToString());
-        }
-        buffer.Position = 0;
-        request.MergeFrom(buffer);
     }
 }
