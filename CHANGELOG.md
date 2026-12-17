@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.13.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.12.0...v2.13.0) (2026-12-17)
+
+
+### Added
+
+* **hero:** return the gender of the run heroes ([ae89e77](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/ae89e77a54100a0e0d59f12c73b8cb75ee23bc60))
+* **hero:** return the gender of the run heroes ([6e40be9](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/6e40be99725fea45f6b3d14b6f321159fd1422b5))
+
 ## [2.12.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.11.0...v2.12.0) (2026-12-16)
 
 
