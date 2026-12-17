@@ -63,7 +63,8 @@ public sealed class PlayerHeroGrpcClient(
             reply.Appearance.SkinTone,
             reply.Appearance.HairStyle,
             reply.Appearance.HasHairColor ? reply.Appearance.HairColor : null,
-            reply.ClassCode
+            reply.ClassCode,
+            string.IsNullOrWhiteSpace(reply.Appearance.Gender) ? null : reply.Appearance.Gender
         );
     }
 

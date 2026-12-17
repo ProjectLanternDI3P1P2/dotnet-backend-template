@@ -39,6 +39,7 @@ public class PlayerHeroGrpcClientTests
                     SkinTone = 4,
                     HairStyle = "dap1",
                     HairColor = 7,
+                    Gender = "male",
                 }
             )
         );
@@ -50,7 +51,7 @@ public class PlayerHeroGrpcClientTests
         );
 
         // Assert
-        appearance.Should().Be(new HeroAppearance(4, "dap1", 7, "mage"));
+        appearance.Should().Be(new HeroAppearance(4, "dap1", 7, "mage", "male"));
         _serviceMock.Verify(service =>
             service.GetCombatantSnapshotAsync(
                 It.Is<GetCombatantSnapshotRequest>(request => request.HeroId == heroId.ToString()),
@@ -62,7 +63,8 @@ public class PlayerHeroGrpcClientTests
     [Fact]
     public async Task GetAppearanceAsync_BaldHero_HasNoHairColor()
     {
-        // Arrange: Player leaves hair_color absent for a bald hero.
+        // Arrange: Player leaves hair_color absent for a bald hero, and the gender empty when it
+        // is older than that field.
         Guid heroId = Guid.NewGuid();
         Answer(
             Snapshot(
