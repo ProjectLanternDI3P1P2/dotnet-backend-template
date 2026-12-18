@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.14.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.13.0...v2.14.0) (2026-12-18)
+
+
+### Added
+
+* **dungeon:** send the dungeon level to Combat ([14557b1](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/14557b1f63560233fdef23b050125bf932e59360))
+* **dungeon:** send the dungeon level to Combat ([d44bbd9](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/commit/d44bbd9ad49a826a72597141967fe187a66c400e))
+
 ## [2.13.0](https://github.com/ProjectLanternDI3P1P2/dungeon-backend/compare/v2.12.0...v2.13.0) (2026-12-17)
 
 
